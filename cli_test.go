@@ -278,3 +278,48 @@ func TestHelpAndUnknownCommand(t *testing.T) {
 		t.Fatal("bad -type should fail")
 	}
 }
+
+// brokenWriter fails every write, like stdout piped into a program that
+// has already exited.
+type brokenWriter struct{}
+
+func (brokenWriter) Write([]byte) (int, error) { return 0, os.ErrClosed }
+
+// What goes to stdout is the whole point of each command (the key, the
+// message, the secret), so failing to write it must fail the command rather
+// than exit 0 with nothing printed.
+func TestStdoutWriteFailureFails(t *testing.T) {
+	home := t.TempDir()
+	key := publicKey(t, home)
+	s := runCLI(t, t.TempDir(), key+"\nhunter2\n", "send")
+	if s.code != 0 {
+		t.Fatalf("send: %d %s", s.code, s.stderr)
+	}
+	msg := strings.TrimSpace(s.stdout)
+
+	cases := []struct {
+		name  string
+		stdin string
+		args  []string
+	}{
+		{"receive shows key", "", []string{"receive"}},
+		{"receive prints secret", "", []string{"receive", msg}},
+		{"send prints message", key + "\nhunter2\n", []string{"send"}},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			var errOut bytes.Buffer
+			h := home
+			if c.args[0] == "send" {
+				h = t.TempDir()
+			}
+			a := &app{home: h, in: strings.NewReader(c.stdin), out: brokenWriter{}, errOut: &errOut}
+			if code := a.run(c.args); code == 0 {
+				t.Fatalf("exit 0 though nothing could be written; stderr: %s", errOut.String())
+			}
+			if !strings.Contains(errOut.String(), "writing output") {
+				t.Errorf("stderr should say the output could not be written, got: %s", errOut.String())
+			}
+		})
+	}
+}

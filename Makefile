@@ -1,0 +1,50 @@
+.PHONY: fmt
+fmt:
+	@fmt_out="$$(gofmt -l .)"; \
+	if [ -n "$$fmt_out" ]; then \
+		echo "not gofmt'd:"; echo "$$fmt_out"; exit 1; \
+	fi
+
+.PHONY: vet
+vet:
+	go vet ./...
+
+.PHONY: build
+build:
+	go build ./...
+
+.PHONY: test
+test:
+	go test -race -count=1 ./...
+
+# Built with `go run pkg@version` in its own module rather than as a go.mod
+# `tool`: golangci-lint and gosec pull in many dependencies (gosec's autofix
+# even brings in LLM and cloud SDKs), which would bloat cred-share's go.sum.
+# Same versions as xscan.
+GOLANGCI_LINT_VERSION := v2.16.0
+GOSEC_VERSION := v2.31.0
+
+.PHONY: lint
+lint:
+	go run github.com/golangci/golangci-lint/v2/cmd/golangci-lint@$(GOLANGCI_LINT_VERSION) run ./...
+
+.PHONY: vulncheck
+vulncheck:
+	go tool govulncheck ./...
+
+.PHONY: sast
+sast:
+	go run github.com/securego/gosec/v2/cmd/gosec@$(GOSEC_VERSION) ./...
+
+# Fuzzes each target for FUZZTIME (default 30s). Plain `make test` already
+# runs their seed corpus.
+FUZZTIME ?= 30s
+.PHONY: fuzz
+fuzz:
+	for f in FuzzOpen FuzzSealOpen FuzzSafeFileName; do \
+		go test -run '^$$' -fuzz "^$$f$$" -fuzztime $(FUZZTIME) . || exit 1; \
+	done
+
+# Everything CI checks, in one command.
+.PHONY: check
+check: fmt vet build test lint vulncheck sast

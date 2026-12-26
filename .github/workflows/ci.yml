@@ -42,3 +42,108 @@ jobs:
       - name: govulncheck
         if: runner.os == 'Linux'
         run: go tool govulncheck ./...
+
+  golangci-lint:
+    name: golangci-lint
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+      - run: make lint
+
+  sast:
+    name: gosec (SAST)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+      - run: make sast
+
+  # A few seconds of real fuzzing per target on every change; `make fuzz`
+  # runs longer locally. Plain `go test` above only replays the seeds.
+  fuzz:
+    name: fuzz (short)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+      - run: make fuzz FUZZTIME=10s
+
+  # Runs the open-source gitleaks CLI directly rather than
+  # gitleaks/gitleaks-action: the Action needs a paid GITLEAKS_LICENSE for
+  # organization-owned repos; the CLI it wraps is MIT and free. Downloaded
+  # from its release and checksum-verified before running. Same as xscan.
+  secret-scan:
+    name: gitleaks (secret scanning)
+    runs-on: ubuntu-latest
+    env:
+      GITLEAKS_VERSION: "8.30.1"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+
+      - name: install gitleaks
+        run: |
+          curl -sSLO "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/gitleaks_${GITLEAKS_VERSION}_checksums.txt"
+          curl -sSLO "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz"
+          grep "gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz" "gitleaks_${GITLEAKS_VERSION}_checksums.txt" | sha256sum -c -
+          tar -xzf "gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz" gitleaks
+          install gitleaks /usr/local/bin/gitleaks
+
+      - run: gitleaks detect --source . --redact -v
+
+  # Publishes total test coverage as a shields.io endpoint badge: writes
+  # coverage.json to an orphan "badges" branch (never merged into main),
+  # which README.md's badge reads over raw.githubusercontent.com. Only on
+  # push to main, so the badge shows main's coverage. Same as xscan.
+  coverage-badge:
+    name: publish coverage badge
+    runs-on: ubuntu-latest
+    needs: test
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+
+      - name: compute coverage percentage
+        id: coverage
+        run: |
+          go test -count=1 -coverprofile=coverage.out ./... >/dev/null
+          pct="$(go tool cover -func=coverage.out | tail -1 | awk '{print $3}' | tr -d '%')"
+          echo "pct=$pct" >> "$GITHUB_OUTPUT"
+          color=red
+          awk -v p="$pct" 'BEGIN { exit !(p >= 80) }' && color=brightgreen
+          awk -v p="$pct" 'BEGIN { exit !(p >= 60 && p < 80) }' && color=yellow
+          echo "color=$color" >> "$GITHUB_OUTPUT"
+
+      - name: publish to the badges branch
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+
+          if git ls-remote --exit-code --heads origin badges >/dev/null 2>&1; then
+            git fetch origin badges:refs/remotes/origin/badges
+            git checkout -B badges origin/badges
+          else
+            git checkout --orphan badges
+            git rm -rf . >/dev/null 2>&1 || true
+          fi
+
+          cat > coverage.json <<JSON
+          {"schemaVersion":1,"label":"coverage","message":"${{ steps.coverage.outputs.pct }}%","color":"${{ steps.coverage.outputs.color }}"}
+          JSON
+
+          git add coverage.json
+          git diff --cached --quiet || git commit -m "chore: update coverage badge [skip ci]"
+          git push origin badges

@@ -31,6 +31,18 @@ type app struct {
 	br *bufio.Reader
 }
 
+// emit writes to out what the command exists to produce (a key, a message,
+// a secret). If that fails, the command fails: exiting 0 with nothing
+// printed would lose it silently.
+func (a *app) emit(data []byte) int {
+	if _, err := a.out.Write(data); err != nil {
+		return a.fail("writing output: %v", err)
+	}
+	return 0
+}
+
+func (a *app) emitLine(s string) int { return a.emit([]byte(s + "\n")) }
+
 func (a *app) reader() *bufio.Reader {
 	if a.br == nil {
 		a.br = bufio.NewReader(a.in)
@@ -42,7 +54,7 @@ func (a *app) reader() *bufio.Reader {
 func (a *app) readLine(prompt string) (string, error) {
 	fmt.Fprint(a.errOut, prompt)
 	line, err := a.reader().ReadString('\n')
-	if err != nil && !(errors.Is(err, io.EOF) && line != "") {
+	if err != nil && (!errors.Is(err, io.EOF) || line == "") {
 		if !a.tty {
 			fmt.Fprintln(a.errOut)
 		}
@@ -71,8 +83,7 @@ func (a *app) run(args []string) int {
 		a.help()
 		return 0
 	case "version", "--version":
-		fmt.Fprintln(a.out, version)
-		return 0
+		return a.emitLine(version)
 	case "keygen":
 		return a.keygen(args[1:])
 	case "receive":
@@ -121,8 +132,7 @@ func (a *app) keygen(args []string) int {
 	key := id.Recipient().String()
 	fmt.Fprintf(a.errOut, "Key pair generated in %s\n", keyDir(a.home))
 	fmt.Fprintf(a.errOut, "Fingerprint: %s\n", Fingerprint(key))
-	fmt.Fprintln(a.out, key)
-	return 0
+	return a.emitLine(key)
 }
 
 func (a *app) receive(args []string) int {
@@ -146,7 +156,9 @@ func (a *app) receive(args []string) int {
 	if msg == "" {
 		key := id.Recipient().String()
 		fmt.Fprintln(a.errOut, "Your public key (send it to the sender):")
-		fmt.Fprintln(a.out, key)
+		if code := a.emitLine(key); code != 0 {
+			return code
+		}
 		fmt.Fprintf(a.errOut, "Fingerprint: %s  (confirm it with the sender by phone or in person)\n\n", Fingerprint(key))
 
 		if a.tty {
@@ -174,11 +186,11 @@ func (a *app) receive(args []string) int {
 		if a.tty {
 			fmt.Fprintln(a.errOut, "Decrypted secret:")
 		}
-		_, _ = a.out.Write(p.Data)
-		if !bytes.HasSuffix(p.Data, []byte("\n")) {
-			fmt.Fprintln(a.out)
+		out := p.Data
+		if !bytes.HasSuffix(out, []byte("\n")) {
+			out = append(out, '\n')
 		}
-		return 0
+		return a.emit(out)
 	default: // typeFile
 		return a.saveFile(p, *output)
 	}
@@ -258,7 +270,9 @@ func (a *app) send(args []string) int {
 		if path == "" {
 			return a.fail("a file path is required")
 		}
-		data, err := os.ReadFile(path)
+		// The sender names a file of their own to send, so a path from the
+		// user is the point here.
+		data, err := os.ReadFile(path) // #nosec G304 -- the user's own file, by their choice
 		if err != nil {
 			return a.fail("reading file: %v", err)
 		}
@@ -284,8 +298,7 @@ func (a *app) send(args []string) int {
 		return a.fail("%v", err)
 	}
 	fmt.Fprintln(a.errOut, "Send this message to the receiver:")
-	fmt.Fprintln(a.out, msg)
-	return 0
+	return a.emitLine(msg)
 }
 
 func (a *app) help() { a.helpTo(a.out) }
