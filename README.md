@@ -18,17 +18,13 @@ can decrypt the second.
 cred-share is part of [openchack](https://openchack.com/projects/cred-share/),
 a sack of open-source tools.
 
-```
-receiver                                  sender
-────────                                  ──────
-cred-share receive
-  → prints  age1qz…  (public key)  ─────▶
-                                          cred-share send
-                                            paste the key, type the secret
-                                   ◀─────   → prints  cs1.YWdl…  (message)
-paste the message
-  → secret printed, or file saved
-```
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/exchange-dark.svg">
+  <img src="docs/exchange-light.svg" width="760" alt="The receiver runs cred-share receive and sends their public key (age1…) to the sender over chat or email. The sender runs cred-share send, pastes the key, types the secret, and sends back an encrypted message (cs1.…) that only the receiver can open. The receiver pastes it to see the secret or save the file. The private key never leaves the receiver's computer.">
+</picture>
+
+Anyone reading the chat sees only a public key and an encrypted message.
+Neither one lets them read the secret.
 
 ## Install
 
@@ -37,6 +33,9 @@ With [Homebrew](https://brew.sh) on macOS or Linux:
 ```sh
 brew install openchack/cred-share/cred-share
 ```
+
+Already on 1.x? Run `brew upgrade cred-share`. Version 2 can't read 1.x keys
+or messages, so both of you need it.
 
 With Go:
 
@@ -123,6 +122,17 @@ What it does not do: it does not prove who sent a message, since anyone with
 your public key can encrypt to you. Your private key in `~/.cred-share` is not
 protected by a passphrase, so anyone who can read your home directory can
 read it.
+
+### Good to know
+
+- For secrets you keep or share often, use your team's secrets manager or
+  password manager (Vault, 1Password, Bitwarden) if you have one. cred-share
+  is for a one-off handover.
+- The secret is only as safe as the two computers at either end. Anyone with
+  access to the receiver's computer can read the saved file or the screen.
+- Someone with access to the chat could swap in their own key. If that
+  matters, compare the fingerprint on a call.
+- Rotate the secret after sharing it, if you can.
 
 ### Upgrading from 1.0
 
