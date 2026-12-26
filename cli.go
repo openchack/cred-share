@@ -1,0 +1,323 @@
+package main
+
+import (
+	"bufio"
+	"bytes"
+	"errors"
+	"flag"
+	"fmt"
+	"io"
+	"io/fs"
+	"os"
+	"path/filepath"
+	"strings"
+
+	"filippo.io/age"
+)
+
+// app is the CLI. Data the user may pipe onward (a public key, a message, a
+// decrypted secret) goes to out; prompts and status go to errOut.
+type app struct {
+	home   string
+	in     io.Reader
+	out    io.Writer
+	errOut io.Writer
+	// tty reports whether in is an interactive terminal. When it is not,
+	// secrets and messages are read from in as a whole, for piping.
+	tty bool
+	// readHidden reads one line from the terminal without echoing it.
+	readHidden func() ([]byte, error)
+
+	br *bufio.Reader
+}
+
+func (a *app) reader() *bufio.Reader {
+	if a.br == nil {
+		a.br = bufio.NewReader(a.in)
+	}
+	return a.br
+}
+
+// readLine prompts on errOut and reads one line, without its line ending.
+func (a *app) readLine(prompt string) (string, error) {
+	fmt.Fprint(a.errOut, prompt)
+	line, err := a.reader().ReadString('\n')
+	if err != nil && !(errors.Is(err, io.EOF) && line != "") {
+		if !a.tty {
+			fmt.Fprintln(a.errOut)
+		}
+		return "", err
+	}
+	if !a.tty {
+		fmt.Fprintln(a.errOut)
+	}
+	return strings.TrimRight(line, "\r\n"), nil
+}
+
+func (a *app) readAll() ([]byte, error) { return io.ReadAll(a.reader()) }
+
+func (a *app) fail(format string, args ...any) int {
+	fmt.Fprintf(a.errOut, "Error: "+format+"\n", args...)
+	return 1
+}
+
+func (a *app) run(args []string) int {
+	if len(args) == 0 {
+		a.help()
+		return 0
+	}
+	switch args[0] {
+	case "help", "-h", "--help":
+		a.help()
+		return 0
+	case "version", "--version":
+		fmt.Fprintln(a.out, version)
+		return 0
+	case "keygen":
+		return a.keygen(args[1:])
+	case "receive":
+		return a.receive(args[1:])
+	case "send":
+		return a.send(args[1:])
+	default:
+		fmt.Fprintf(a.errOut, "Unknown command: %s\n\n", args[0])
+		a.helpTo(a.errOut)
+		return 2
+	}
+}
+
+func (a *app) flags(name string) *flag.FlagSet {
+	fs := flag.NewFlagSet(name, flag.ContinueOnError)
+	fs.SetOutput(a.errOut)
+	return fs
+}
+
+func parseFlags(fs *flag.FlagSet, args []string) (code int, ok bool) {
+	if err := fs.Parse(args); err != nil {
+		if errors.Is(err, flag.ErrHelp) {
+			return 0, false
+		}
+		return 2, false
+	}
+	return 0, true
+}
+
+func (a *app) keygen(args []string) int {
+	fs := a.flags("keygen")
+	var force bool
+	fs.BoolVar(&force, "f", false, "replace the existing key pair")
+	fs.BoolVar(&force, "force", false, "replace the existing key pair")
+	if code, ok := parseFlags(fs, args); !ok {
+		return code
+	}
+
+	id, err := generateIdentity(a.home, force)
+	if errors.Is(err, errKeyExists) {
+		return a.fail("a key pair already exists in %s. Use --force to replace it; messages sent to the old key can then no longer be read.", keyDir(a.home))
+	}
+	if err != nil {
+		return a.fail("generating key pair: %v", err)
+	}
+	key := id.Recipient().String()
+	fmt.Fprintf(a.errOut, "Key pair generated in %s\n", keyDir(a.home))
+	fmt.Fprintf(a.errOut, "Fingerprint: %s\n", Fingerprint(key))
+	fmt.Fprintln(a.out, key)
+	return 0
+}
+
+func (a *app) receive(args []string) int {
+	fs := a.flags("receive")
+	output := fs.String("o", "", "where to save a received file (default: the sender's file name, in the current directory)")
+	if code, ok := parseFlags(fs, args); !ok {
+		return code
+	}
+
+	id, created, err := loadOrGenerateIdentity(a.home)
+	if err != nil {
+		return a.fail("%v", err)
+	}
+	if created {
+		fmt.Fprintf(a.errOut, "No key pair found; generated one in %s\n", keyDir(a.home))
+	}
+
+	// Whitespace inside a message is ignored, so a message split across
+	// arguments by the shell still works.
+	msg := strings.Join(fs.Args(), "")
+	if msg == "" {
+		key := id.Recipient().String()
+		fmt.Fprintln(a.errOut, "Your public key (send it to the sender):")
+		fmt.Fprintln(a.out, key)
+		fmt.Fprintf(a.errOut, "Fingerprint: %s  (confirm it with the sender by phone or in person)\n\n", Fingerprint(key))
+
+		if a.tty {
+			msg, err = a.readLine("Paste the message from the sender, or press Enter to quit: ")
+		} else {
+			var b []byte
+			b, err = a.readAll()
+			msg = string(b)
+		}
+		if err != nil && !errors.Is(err, io.EOF) {
+			return a.fail("reading message: %v", err)
+		}
+		if strings.TrimSpace(msg) == "" {
+			return 0
+		}
+	}
+
+	p, err := Open(id, msg)
+	if err != nil {
+		return a.fail("%v", err)
+	}
+
+	switch p.Type {
+	case typeText:
+		if a.tty {
+			fmt.Fprintln(a.errOut, "Decrypted secret:")
+		}
+		_, _ = a.out.Write(p.Data)
+		if !bytes.HasSuffix(p.Data, []byte("\n")) {
+			fmt.Fprintln(a.out)
+		}
+		return 0
+	default: // typeFile
+		return a.saveFile(p, *output)
+	}
+}
+
+func (a *app) saveFile(p Payload, dest string) int {
+	if dest == "" {
+		dest = SafeFileName(p.Name)
+		if a.tty {
+			answer, err := a.readLine(fmt.Sprintf("Save file as [%s]: ", dest))
+			if err != nil && !errors.Is(err, io.EOF) {
+				return a.fail("reading file name: %v", err)
+			}
+			if answer = strings.TrimSpace(answer); answer != "" {
+				dest = answer
+			}
+		}
+	}
+
+	if err := WriteNewFile(dest, p.Data); err != nil {
+		if errors.Is(err, fs.ErrExist) {
+			return a.fail("%s already exists; not overwriting it. Choose another name with -o.", dest)
+		}
+		return a.fail("saving file: %v", err)
+	}
+	fmt.Fprintf(a.errOut, "File saved to %s (%d bytes, readable only by you)\n", dest, len(p.Data))
+	return 0
+}
+
+func (a *app) send(args []string) int {
+	fs := a.flags("send")
+	kind := fs.String("type", "", "what to send: text or file (default text, or file when -file is given)")
+	file := fs.String("file", "", "path of the file to send (implies -type=file)")
+	to := fs.String("to", "", "the receiver's public key (age1...); prompted for when omitted")
+	if code, ok := parseFlags(fs, args); !ok {
+		return code
+	}
+
+	switch {
+	case *kind == "" && *file != "":
+		*kind = typeFile
+	case *kind == "":
+		*kind = typeText
+	case *kind != typeText && *kind != typeFile:
+		return a.fail("-type must be text or file, not %q", *kind)
+	}
+
+	key := strings.TrimSpace(*to)
+	if key == "" {
+		line, err := a.readLine("Receiver's public key: ")
+		if err != nil && !errors.Is(err, io.EOF) {
+			return a.fail("reading public key: %v", err)
+		}
+		key = strings.TrimSpace(line)
+	}
+	if key == "" {
+		return a.fail("the receiver's public key is required")
+	}
+	if strings.HasPrefix(key, "LS0tLS1CRUdJTi") { // base64 of "-----BEGIN"
+		return a.fail("that is a key from an older version of cred-share. Ask the receiver to upgrade and run `cred-share receive` for a new key.")
+	}
+	if _, err := age.ParseX25519Recipient(key); err != nil {
+		return a.fail("invalid public key: %v", err)
+	}
+	fmt.Fprintf(a.errOut, "Receiver key fingerprint: %s  (confirm it with the receiver by phone or in person)\n", Fingerprint(key))
+
+	p := Payload{Type: *kind}
+	if *kind == typeFile {
+		path := *file
+		if path == "" {
+			line, err := a.readLine("File to send: ")
+			if err != nil && !errors.Is(err, io.EOF) {
+				return a.fail("reading file path: %v", err)
+			}
+			path = strings.TrimSpace(line)
+		}
+		if path == "" {
+			return a.fail("a file path is required")
+		}
+		data, err := os.ReadFile(path)
+		if err != nil {
+			return a.fail("reading file: %v", err)
+		}
+		p.Name, p.Data = filepath.Base(path), data
+	} else {
+		var err error
+		if a.tty {
+			fmt.Fprint(a.errOut, "Secret (input hidden): ")
+			p.Data, err = a.readHidden()
+		} else {
+			p.Data, err = a.readAll()
+		}
+		if err != nil {
+			return a.fail("reading secret: %v", err)
+		}
+		if len(bytes.TrimSpace(p.Data)) == 0 {
+			return a.fail("the secret is empty")
+		}
+	}
+
+	msg, err := Seal(key, p)
+	if err != nil {
+		return a.fail("%v", err)
+	}
+	fmt.Fprintln(a.errOut, "Send this message to the receiver:")
+	fmt.Fprintln(a.out, msg)
+	return 0
+}
+
+func (a *app) help() { a.helpTo(a.out) }
+
+func (a *app) helpTo(w io.Writer) {
+	fmt.Fprint(w, `cred-share - share a secret over chat or email, encrypted to the receiver
+
+USAGE:
+    cred-share <command> [options]
+
+COMMANDS:
+    receive [-o PATH] [MESSAGE]
+              Without MESSAGE: print your public key, then wait for the
+              sender's message. With MESSAGE: decrypt it. Text is printed;
+              a file is saved (never over an existing file).
+    send [-to KEY] [-type text|file] [-file PATH]
+              Encrypt a secret, or a file, to the receiver's public key and
+              print a one-line message to send back to them.
+    keygen [-f|--force]
+              Generate your key pair (done for you on first receive).
+              --force replaces it.
+    version   Print the version.
+    help      Show this help.
+
+EXAMPLES:
+    cred-share receive                      # receiver: share the key it prints
+    cred-share send                         # sender: paste the key, type the secret
+    cred-share send -to age1... -file .env
+    pbpaste | cred-share send -to age1...
+    cred-share receive cs1.YWdlLWVuY3J5...  # receiver: decrypt
+
+Compare the key fingerprint both of you see over a second channel (a call,
+in person) before you trust the message. Keys live in ~/.cred-share.
+`)
+}
