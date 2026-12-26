@@ -2,6 +2,8 @@
 
 Thanks for helping. cred-share is part of [openchack](https://openchack.com/contribute/), and new contributors are welcome: if you're not sure where to start, open an issue and ask.
 
+The [cred-share kanban](https://github.com/orgs/openchack/projects/3) shows what's planned, in progress and done. Comment on an issue before you start, so two people don't do the same work.
+
 ## Set up
 
 You need Go (the version in `go.mod`; `go` fetches the toolchain itself) and `make`.
