@@ -1,4 +1,4 @@
-module github.com/openchack/cred-share
+module github.com/openchack/cred-share/v2
 
 go 1.26.0
 

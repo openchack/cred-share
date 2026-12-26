@@ -22,7 +22,7 @@ paste the message
 ## Install
 
 ```sh
-go install github.com/openchack/cred-share@latest
+go install github.com/openchack/cred-share/v2@latest
 ```
 
 Or download a binary for Linux, macOS, or Windows from the
