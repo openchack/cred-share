@@ -153,6 +153,27 @@ func (a *app) receive(args []string) int {
 	// Whitespace inside a message is ignored, so a message split across
 	// arguments by the shell still works.
 	msg := strings.Join(fs.Args(), "")
+
+	// Piped in, a message is opened straight away, so stdout carries only
+	// the secret (`pbpaste | cred-share receive > secret.txt`). With nothing
+	// piped in, the public key is shown as usual.
+	if msg == "" && !a.tty {
+		b, err := a.readAll()
+		if err != nil && !errors.Is(err, io.EOF) {
+			return a.fail("reading message: %v", err)
+		}
+		msg = strings.TrimSpace(string(b))
+		if msg == "" {
+			key := id.Recipient().String()
+			fmt.Fprintln(a.errOut, "Your public key (send it to the sender):")
+			if code := a.emitLine(key); code != 0 {
+				return code
+			}
+			fmt.Fprintf(a.errOut, "Fingerprint: %s  (confirm it with the sender by phone or in person)\n", Fingerprint(key))
+			return 0
+		}
+	}
+
 	if msg == "" {
 		key := id.Recipient().String()
 		fmt.Fprintln(a.errOut, "Your public key (send it to the sender):")
@@ -161,13 +182,7 @@ func (a *app) receive(args []string) int {
 		}
 		fmt.Fprintf(a.errOut, "Fingerprint: %s  (confirm it with the sender by phone or in person)\n\n", Fingerprint(key))
 
-		if a.tty {
-			msg, err = a.readLine("Paste the message from the sender, or press Enter to quit: ")
-		} else {
-			var b []byte
-			b, err = a.readAll()
-			msg = string(b)
-		}
+		msg, err = a.readLine("Paste the message from the sender, or press Enter to quit: ")
 		if err != nil && !errors.Is(err, io.EOF) {
 			return a.fail("reading message: %v", err)
 		}

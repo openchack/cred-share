@@ -23,7 +23,7 @@ Known limits, documented in the [README](README.md#how-it-works): a message does
 
 ## What CI checks on every change
 
-- Tests on Linux, macOS and Windows, with the race detector, plus short fuzzing of the message decoder and the file-name handling.
+- Tests on Linux, macOS and Windows, with the race detector: unit tests, the Gherkin scenarios in `features/`, and short fuzzing of the message decoder and the file-name handling.
 - **govulncheck:** known vulnerabilities in dependencies that cred-share's code can reach.
 - **gosec** (`make sast`) and **golangci-lint** (`make lint`): static analysis.
 - **CodeQL:** data-flow analysis, results in code scanning.

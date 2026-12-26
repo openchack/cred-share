@@ -80,6 +80,7 @@ paste back the message they return. You can also decrypt later:
 ```sh
 cred-share receive cs1.YWdl…            # text is printed
 cred-share receive -o creds.json cs1.…  # a file is saved here
+pbpaste | cred-share receive > secret    # piped in: only the secret is printed
 ```
 
 A received file is saved under the sender's file name in the current

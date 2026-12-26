@@ -16,10 +16,11 @@ make check
 
 ## How we work
 
-- **Test first.** For a bug fix or a feature, write the test that fails without it, then make it pass. Anything that reads input from someone else (a pasted message, a file name) also gets a fuzz target in `fuzz_test.go`.
+- **Test first.** For a bug fix or a feature, write the test or scenario that fails without it, check that it fails for the reason you expect, then make it pass. Anything that reads input from someone else (a pasted message, a file name) also gets a fuzz target in `fuzz_test.go`.
+- **Behaviour in Gherkin.** What a receiver or sender sees (what gets printed, saved, refused, and the error they're shown) is written as scenarios in `features/*.feature`, run by `TestFeatures` with [godog](https://github.com/cucumber/godog). Steps are in `features_steps_test.go` and drive the real CLI in-process, with the receiver and sender each on their own "computer" (a home and a working directory). Internals, such as the encoding or a helper's edge cases, stay as plain Go tests. Run only the scenarios with `go test -run TestFeatures -v .`.
 - **Small pull requests** against `main`, with green CI. `main` is protected, so every change goes through a PR.
 - **Compatibility.** The key and message formats are what lets two people on different versions talk. Changing them is a new major version, with a clear error for the old format, as `cs1.` does for 1.x messages.
-- **Dependencies** stay few: cred-share trusts `filippo.io/age` and `golang.org/x/term`. Dependabot proposes updates weekly.
+- **Dependencies** stay few: the binary trusts only `filippo.io/age` and `golang.org/x/term`. godog is for tests only and isn't built into it. Dependabot proposes updates weekly.
 
 ## Security issues
 
