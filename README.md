@@ -143,7 +143,9 @@ files are no longer used and can be deleted.
 
 ## Contributing
 
-See [CONTRIBUTING.md](CONTRIBUTING.md). To report a vulnerability, see
+See [CONTRIBUTING.md](CONTRIBUTING.md), and the
+[cred-share kanban](https://github.com/orgs/openchack/projects/3) for what's
+planned and in progress. To report a vulnerability, see
 [SECURITY.md](SECURITY.md).
 
 ## License
