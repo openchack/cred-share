@@ -4,6 +4,9 @@ Share a password, token, or file over chat or email without the chat or
 email provider being able to read it. There is no server: you paste two
 short messages back and forth, and only the receiver can decrypt the second.
 
+cred-share is part of [openchack](https://openchack.com/projects/cred-share/),
+a sack of open-source tools.
+
 ```
 receiver                                  sender
 ────────                                  ──────
