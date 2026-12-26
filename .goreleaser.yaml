@@ -1,0 +1,44 @@
+version: 2
+
+project_name: cred-share
+
+builds:
+  - id: cred-share
+    binary: cred-share
+    env:
+      - CGO_ENABLED=0
+    goos: [linux, darwin, windows]
+    goarch: [amd64, arm64]
+    ldflags:
+      - -s -w -X main.version={{ .Version }}
+
+archives:
+  - id: cred-share
+    ids: [cred-share]
+    formats: [tar.gz]
+    format_overrides:
+      - goos: windows
+        formats: [zip]
+    name_template: "cred-share_{{ .Version }}_{{ .Os }}_{{ .Arch }}"
+
+checksum:
+  name_template: "cred-share_{{ .Version }}_checksums.txt"
+
+# Signs the checksums file with cosign, keyless (the release workflow's
+# GitHub OIDC identity). The checksums file covers every archive, so one
+# signature vouches for them all. Verify with:
+#   cosign verify-blob cred-share_<version>_checksums.txt \
+#     --bundle cred-share_<version>_checksums.txt.sigstore.json \
+#     --certificate-identity-regexp '^https://github.com/openchack/cred-share/\.github/workflows/release\.yml@refs/tags/v' \
+#     --certificate-oidc-issuer https://token.actions.githubusercontent.com
+signs:
+  - cmd: cosign
+    artifacts: checksum
+    signature: "${artifact}.sigstore.json"
+    args: ["sign-blob", "--bundle=${signature}", "--yes", "${artifact}"]
+
+release:
+  prerelease: auto
+
+changelog:
+  use: github
