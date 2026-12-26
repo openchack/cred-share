@@ -29,7 +29,7 @@ func loadIdentity(home string) (*age.X25519Identity, error) {
 	if err != nil {
 		return nil, err
 	}
-	defer f.Close()
+	defer func() { _ = f.Close() }() // read-only: nothing to lose on close
 
 	ids, err := age.ParseIdentities(f)
 	if err != nil {
@@ -51,8 +51,9 @@ func generateIdentity(home string, force bool) (*age.X25519Identity, error) {
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return nil, err
 	}
-	// MkdirAll leaves an existing directory's mode alone.
-	if err := os.Chmod(dir, 0o700); err != nil {
+	// MkdirAll leaves an existing directory's mode alone. A directory needs
+	// its x bit to be entered, so 0700 is owner-only here.
+	if err := os.Chmod(dir, 0o700); err != nil { // #nosec G302 -- owner-only directory
 		return nil, err
 	}
 
@@ -78,7 +79,8 @@ func generateIdentity(home string, force bool) (*age.X25519Identity, error) {
 	if err != nil {
 		return nil, err
 	}
-	defer os.Remove(tmp.Name())
+	// Cleans up after a failure; after the rename there is nothing left to remove.
+	defer func() { _ = os.Remove(tmp.Name()) }()
 	if err := tmp.Chmod(0o600); err != nil {
 		_ = tmp.Close()
 		return nil, err

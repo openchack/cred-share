@@ -1,0 +1,19 @@
+version: "2"
+
+linters:
+  settings:
+    errcheck:
+      # Prompts and status lines on the terminal: if writing them fails there
+      # is nothing better to do. What a command exists to print (key, message,
+      # secret) goes through app.emit, which does check.
+      exclude-functions:
+        - fmt.Fprint
+        - fmt.Fprintf
+        - fmt.Fprintln
+  exclusions:
+    rules:
+      # age 1.4 deprecates X25519 keys in favour of post-quantum hybrid ones.
+      # Moving cred-share to hybrid keys changes its key and message format,
+      # so it is a release of its own, not a lint fix.
+      - linters: [staticcheck]
+        text: "SA1019: filippo.io/age\\.(ParseX25519Recipient|GenerateX25519Identity|ParseX25519Identity)"

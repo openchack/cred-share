@@ -24,7 +24,9 @@ func SafeFileName(name string) string {
 // WriteNewFile creates path readable only by its owner, and fails rather
 // than overwrite a file that already exists.
 func WriteNewFile(path string, data []byte) error {
-	f, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
+	// path is the receiver's -o choice, or SafeFileName of the sender's name,
+	// which keeps it in the current directory; O_EXCL never overwrites.
+	f, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600) // #nosec G304 -- see above
 	if err != nil {
 		return err
 	}

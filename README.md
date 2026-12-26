@@ -1,8 +1,19 @@
 # cred-share
 
-Share a password, token, or file over chat or email without the chat or
-email provider being able to read it. There is no server: you paste two
-short messages back and forth, and only the receiver can decrypt the second.
+[![CI](https://github.com/openchack/cred-share/actions/workflows/ci.yml/badge.svg)](https://github.com/openchack/cred-share/actions/workflows/ci.yml)
+[![Release](https://github.com/openchack/cred-share/actions/workflows/release.yml/badge.svg)](https://github.com/openchack/cred-share/actions/workflows/release.yml)
+[![Coverage](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/openchack/cred-share/badges/coverage.json)](https://github.com/openchack/cred-share/actions/workflows/ci.yml)
+[![OpenSSF Scorecard](https://api.securityscorecards.dev/projects/github.com/openchack/cred-share/badge)](https://scorecard.dev/viewer/?uri=github.com/openchack/cred-share)
+[![Go Reference](https://pkg.go.dev/badge/github.com/openchack/cred-share/v2.svg)](https://pkg.go.dev/github.com/openchack/cred-share/v2)
+[![golangci-lint](https://img.shields.io/badge/golangci--lint-enabled-brightgreen.svg)](https://github.com/openchack/cred-share/actions/workflows/ci.yml)
+[![Latest release](https://img.shields.io/github/v/release/openchack/cred-share?sort=semver)](https://github.com/openchack/cred-share/releases)
+[![License: Apache-2.0](https://img.shields.io/badge/license-Apache--2.0-blue.svg)](LICENSE)
+
+A safer way to share a password, token, or file over chat or email than
+pasting it in. It's not a secrets manager or a vault: it's for a one-off
+handover when Slack or email is the only channel you share. There is no
+server: you paste two short messages back and forth, and only the receiver
+can decrypt the second.
 
 cred-share is part of [openchack](https://openchack.com/projects/cred-share/),
 a sack of open-source tools.
@@ -21,12 +32,38 @@ paste the message
 
 ## Install
 
+With [Homebrew](https://brew.sh) on macOS or Linux:
+
+```sh
+brew install openchack/cred-share/cred-share
+```
+
+With Go:
+
 ```sh
 go install github.com/openchack/cred-share/v2@latest
 ```
 
 Or download a binary for Linux, macOS, or Windows from the
 [releases page](https://github.com/openchack/cred-share/releases).
+
+### Verify a download
+
+Each release's checksums file is signed with [cosign](https://docs.sigstore.dev)
+(keyless, by the release workflow), and every archive has SLSA build
+provenance in `cred-share.intoto.jsonl`:
+
+```sh
+cosign verify-blob cred-share_<version>_checksums.txt \
+  --bundle cred-share_<version>_checksums.txt.sigstore.json \
+  --certificate-identity-regexp '^https://github.com/openchack/cred-share/\.github/workflows/release\.yml@refs/tags/v' \
+  --certificate-oidc-issuer https://token.actions.githubusercontent.com
+sha256sum --ignore-missing -c cred-share_<version>_checksums.txt
+
+slsa-verifier verify-artifact cred-share_<version>_linux_amd64.tar.gz \
+  --provenance-path cred-share.intoto.jsonl \
+  --source-uri github.com/openchack/cred-share --source-tag v<version>
+```
 
 ## Use
 
@@ -43,6 +80,7 @@ paste back the message they return. You can also decrypt later:
 ```sh
 cred-share receive cs1.YWdl…            # text is printed
 cred-share receive -o creds.json cs1.…  # a file is saved here
+pbpaste | cred-share receive > secret    # piped in: only the secret is printed
 ```
 
 A received file is saved under the sender's file name in the current
@@ -92,6 +130,11 @@ Version 1.0 used RSA keys and a `t:…,d:…` message format. This version canno
 read those. Receivers get a new key automatically on the next
 `cred-share receive`. The old `~/.cred-share/private_key` and `public_key`
 files are no longer used and can be deleted.
+
+## Contributing
+
+See [CONTRIBUTING.md](CONTRIBUTING.md). To report a vulnerability, see
+[SECURITY.md](SECURITY.md).
 
 ## License
 
