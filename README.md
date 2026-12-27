@@ -26,6 +26,13 @@ a sack of open-source tools.
 Anyone reading the chat sees only a public key and an encrypted message.
 Neither one lets them read the secret.
 
+## See it in action
+
+Alice asks Bob for a password. The first time, she sends him her public key
+and he saves it. The next day only the encrypted message crosses the chat.
+
+<img src="docs/demo.svg" width="880" alt="A chat: Alice asks Bob for the staging DB password and Bob asks her to run cred-share receive. Alice posts her public key; Bob runs cred-share send -save alice and posts the encrypted message, which Alice decrypts in her terminal. The next day Bob runs cred-share send -to alice, and only the encrypted message crosses the chat.">
+
 ## Install
 
 With [Homebrew](https://brew.sh) on macOS or Linux:
@@ -97,6 +104,21 @@ pbpaste | cred-share send -to age1…      # secret from a pipe, multi-line is f
 It prints a single-line message starting with `cs1.`. Send that to the
 receiver. If a chat client wraps it across lines, it still works.
 
+**Sending to the same person again**
+
+Save the receiver's key the first time, and they won't need to send it again:
+
+```sh
+cred-share send -to age1… -save alice   # send, and save the key as alice
+cred-share send -to alice               # next time: send by name
+cred-share contacts                     # saved names, with fingerprints
+cred-share contacts rm alice            # forget one
+```
+
+Saved contacts live in `~/.cred-share/contacts`, readable only by you. A
+saved name never switches to a different key: if someone's key really
+changed, remove the name and save it again.
+
 **Check the fingerprint.** `send` shows the fingerprint of the key it
 encrypts to, and `receive` shows the fingerprint of yours. Compare them over a
 second channel (a call, in person). If someone in the chat swapped in their
@@ -107,7 +129,8 @@ own key, the fingerprints won't match.
 | Command | Options |
 | --- | --- |
 | `receive [MESSAGE]` | `-o PATH` where to save a received file |
-| `send` | `-to KEY` receiver's public key; `-file PATH` send a file; `-type text\|file` |
+| `send` | `-to KEY\|NAME` receiver's public key or saved name; `-save NAME` save the key; `-file PATH` send a file; `-type text\|file` |
+| `contacts [rm NAME]` | list saved contacts, or remove one |
 | `keygen` | `-f`, `--force` replace your key pair (messages sent to the old key become unreadable) |
 | `version`, `help` | |
 

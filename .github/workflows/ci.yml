@@ -203,7 +203,8 @@ jobs:
       - name: compute coverage percentage
         id: coverage
         run: |
-          go test -count=1 -coverprofile=coverage.out ./... >/dev/null
+          # hack/ holds dev tools (the demo generator), not shipped code.
+          go test -count=1 -coverprofile=coverage.out $(go list ./... | grep -v /hack/) >/dev/null
           pct="$(go tool cover -func=coverage.out | tail -1 | awk '{print $3}' | tr -d '%')"
           echo "pct=$pct" >> "$GITHUB_OUTPUT"
           color=red

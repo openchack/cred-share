@@ -48,3 +48,8 @@ fuzz:
 # Everything CI checks, in one command.
 .PHONY: check
 check: fmt vet build test lint vulncheck sast
+
+# Re-render docs/demo.svg from a real exchange (see hack/demos/main.go).
+.PHONY: demo
+demo:
+	go run ./hack/demos

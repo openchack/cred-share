@@ -33,6 +33,7 @@ type world struct {
 	receiver, sender, someone *person
 
 	key                 string // the receiver's public key, as the sender got it
+	otherKey            string // someone else's public key
 	receiverFingerprint string // as the receiver was shown it
 	msg                 string // the message, as it travels through the chat
 	keys                []string
@@ -216,6 +217,80 @@ func (w *world) senderShownFingerprint() error {
 		return fmt.Errorf("the sender wasn't shown the receiver's fingerprint %s: %s", w.receiverFingerprint, w.last.stderr)
 	}
 	return nil
+}
+
+// --- saved contacts ------------------------------------------------------
+
+// sendAs sends secret as the sender with the given send flags, keeping the
+// message when it works; a failure is checked by a later step.
+func (w *world) sendAs(stdin string, args ...string) {
+	r := w.run(w.sender, stdin, append([]string{"send"}, args...)...)
+	if r.code == 0 {
+		w.msg = strings.TrimSpace(r.stdout)
+	}
+}
+
+func (w *world) sendSecretSaving(secret, name string) error {
+	w.sendAs(secret, "-to", w.key, "-save", name)
+	return nil
+}
+
+func (w *world) senderSaved(name string) error {
+	w.sendAs("first", "-to", w.key, "-save", name)
+	return w.ok()
+}
+
+func (w *world) toldSaved(name string) error {
+	if err := w.ok(); err != nil {
+		return err
+	}
+	if !strings.Contains(w.last.stderr, "Saved") || !strings.Contains(w.last.stderr, name) {
+		return fmt.Errorf("the sender wasn't told the key was saved as %q: %s", name, w.last.stderr)
+	}
+	return nil
+}
+
+func (w *world) sendSecretTo(secret, name string) error {
+	w.sendAs(secret, "-to", name)
+	return nil
+}
+
+func (w *world) sendSecretTyping(secret, name string) error {
+	w.sendAs(name + "\n" + secret)
+	return nil
+}
+
+func (w *world) someoneHasKey() (err error) {
+	if w.someone, err = w.newPerson("someone"); err != nil {
+		return err
+	}
+	r := w.run(w.someone, "", "receive")
+	if err := w.ok(); err != nil {
+		return err
+	}
+	w.otherKey = strings.TrimSpace(r.stdout)
+	return nil
+}
+
+func (w *world) sendToSomeoneSaving(secret, name string) error {
+	w.sendAs(secret, "-to", w.otherKey, "-save", name)
+	return nil
+}
+
+func (w *world) senderSeesContact(name string) error {
+	if err := w.ok(); err != nil {
+		return err
+	}
+	for _, line := range strings.Split(w.last.stdout, "\n") {
+		if strings.Contains(line, name) && strings.Contains(line, Fingerprint(w.key)) {
+			return nil
+		}
+	}
+	return fmt.Errorf("no line lists %q with fingerprint %s: %q", name, Fingerprint(w.key), w.last.stdout)
+}
+
+func (w *world) contactsOwnerOnly() error {
+	return ownerOnly(filepath.Join(w.sender.home, credShareDir, "contacts"))
 }
 
 // --- in the chat -----------------------------------------------------------
@@ -419,6 +494,17 @@ func InitializeScenario(sc *godog.ScenarioContext) {
 	sc.Step(`^the sender gets a message that starts with "([^"]*)"$`, w.messageStartsWith)
 	sc.Step(`^the message does not contain "([^"]*)"$`, w.messageLacks)
 	sc.Step(`^the sender is shown the receiver's fingerprint$`, w.senderShownFingerprint)
+
+	// Saved contacts.
+	sc.Step(`^the sender sends the secret "([^"]*)", saving the key as "([^"]*)"$`, w.sendSecretSaving)
+	sc.Step(`^the sender saved the receiver's key as "([^"]*)"$`, w.senderSaved)
+	sc.Step(`^the sender is told the key was saved as "([^"]*)"$`, w.toldSaved)
+	sc.Step(`^the sender sends the secret "([^"]*)" to "([^"]*)"$`, w.sendSecretTo)
+	sc.Step(`^the sender sends the secret "([^"]*)", typing "([^"]*)" for the key$`, w.sendSecretTyping)
+	sc.Step(`^someone else has their own key$`, w.someoneHasKey)
+	sc.Step(`^the sender sends the secret "([^"]*)" to someone else, saving the key as "([^"]*)"$`, w.sendToSomeoneSaving)
+	sc.Step(`^the sender sees "([^"]*)" with the receiver's fingerprint$`, w.senderSeesContact)
+	sc.Step(`^the sender's contacts are readable only by them$`, w.contactsOwnerOnly)
 
 	// In the chat.
 	sc.Step(`^the chat wraps the message every (\d+) characters$`, w.chatWraps)
