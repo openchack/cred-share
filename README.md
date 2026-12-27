@@ -21,7 +21,7 @@ encrypted message. There is no server and no account.
 Alice asks Bob for a password. The first time, she sends him her public key
 and he saves it. The next day only the encrypted message crosses the chat.
 
-<img src="docs/demo.svg" width="880" alt="A chat: Alice asks Bob for the staging DB password and Bob asks her to run cred-share receive. Alice posts her public key; Bob runs cred-share send -save alice and posts the encrypted message, which Alice decrypts in her terminal. The next day Bob runs cred-share send -to alice, and only the encrypted message crosses the chat.">
+<img src="docs/demo.svg" width="880" alt="Two screens side by side, Alice's and Bob's, each a chat with the other person above a terminal. Alice asks Bob for the staging DB password and Bob asks her to run cred-share receive. She runs it and sends her public key; Bob runs cred-share send -save alice and sends back the encrypted message, which Alice decrypts in her terminal. The next day Bob runs cred-share send -to alice, and only the encrypted message crosses the chat.">
 
 - **Text or files, any size:** typed secrets are hidden as you type, and
   `-file` sends a file. Received files are readable only by you and never

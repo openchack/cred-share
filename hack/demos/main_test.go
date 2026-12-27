@@ -130,7 +130,7 @@ func TestBothChatsShowEveryMessage(t *testing.T) {
 // The demo plays about 3 times as long as it did: 42 seconds (issue #15).
 func TestDemoPlaysThreeTimesSlower(t *testing.T) {
 	svg := render(fakeRecording())
-	m := regexp.MustCompile(`animation:\w+ ([0-9.]+)s`).FindStringSubmatch(svg)
+	m := regexp.MustCompile(`animation:k\d+ ([0-9.]+)s`).FindStringSubmatch(svg)
 	if m == nil {
 		t.Fatal("no animation")
 	}
@@ -140,5 +140,18 @@ func TestDemoPlaysThreeTimesSlower(t *testing.T) {
 	}
 	if r := total / 42; r < 2.7 || r > 3.8 {
 		t.Errorf("loop %.1fs, %.1f times the old 42s; want about 3 times", total, r)
+	}
+}
+
+// While one person types, the other's screen says so, by their name at
+// the top of the chat.
+func TestTheOtherScreenShowsTyping(t *testing.T) {
+	svg := render(fakeRecording())
+	for who, n := range map[string]int{"alice": 5, "bob": 3} {
+		// Alice types five messages, Bob three; each shows on the other's screen.
+		got := strings.Count(svg, `class="typing-`+who+` `)
+		if got != n {
+			t.Errorf("%s typing shows %d times on the other screen, want %d", who, got, n)
+		}
 	}
 }
