@@ -21,6 +21,29 @@ archives:
         formats: [zip]
     name_template: "cred-share_{{ .Version }}_{{ .Os }}_{{ .Arch }}"
 
+# Linux packages, for Ubuntu and Debian (.deb) and Red Hat, Fedora and
+# their relatives (.rpm). Their names carry no version, so the latest one
+# is always at the same URL:
+#   https://github.com/openchack/cred-share/releases/latest/download/cred-share_linux_amd64.deb
+# and `sudo dnf install <that .rpm URL>` installs it in one step. The
+# checksums file below covers them too, so they're signed and in the SLSA
+# provenance like the archives.
+nfpms:
+  - id: packages
+    ids: [cred-share]
+    package_name: cred-share
+    file_name_template: "cred-share_{{ .Os }}_{{ .Arch }}"
+    formats: [deb, rpm]
+    vendor: openchack
+    homepage: "https://openchack.com/projects/cred-share/"
+    maintainer: "openchack <https://github.com/openchack>"
+    description: "Share a secret over chat or email, encrypted to the receiver"
+    license: "Apache-2.0"
+    bindir: /usr/bin
+    contents:
+      - src: LICENSE
+        dst: /usr/share/doc/cred-share/LICENSE
+
 checksum:
   name_template: "cred-share_{{ .Version }}_checksums.txt"
 
@@ -75,6 +98,26 @@ homebrew_casks:
           on_macos do
             run "/usr/bin/xattr", args: ["-dr", "com.apple.quarantine", "{{ .StagedPath }}/cred-share"]
           end
+
+# A Scoop manifest in openchack/scoop-bucket, for Windows:
+#   scoop bucket add openchack https://github.com/openchack/scoop-bucket
+#   scoop install cred-share
+# rewritten on every release from the windows zips. Like the cask, it
+# needs a token for the other repo, and is skipped for pre-releases or
+# without one. HOMEBREW_TAP_GITHUB_TOKEN is the one token for both.
+scoops:
+  - name: cred-share
+    ids: [cred-share]
+    repository:
+      owner: openchack
+      name: scoop-bucket
+      branch: main
+      token: '{{ index .Env "HOMEBREW_TAP_GITHUB_TOKEN" }}'
+    url_template: "https://github.com/openchack/cred-share/releases/download/{{ .Tag }}/{{ .ArtifactName }}"
+    homepage: "https://openchack.com/projects/cred-share/"
+    description: "Share a secret over chat or email, encrypted to the receiver"
+    license: "Apache-2.0"
+    skip_upload: '{{ if or .Prerelease (eq (index .Env "HOMEBREW_TAP_GITHUB_TOKEN") "") }}true{{ else }}false{{ end }}'
 
 changelog:
   use: github

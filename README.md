@@ -41,18 +41,38 @@ tools. Its page: [openchack.com/projects/cred-share](https://openchack.com/proje
 
 ## Install
 
-With [Homebrew](https://brew.sh) on macOS or Linux:
+**macOS** (or Linux), with [Homebrew](https://brew.sh):
 
 ```sh
 brew install openchack/tap/cred-share
 ```
 
-Installed from the old `openchack/cred-share` tap? It's gone; switch with
-`brew untap openchack/cred-share`, then the install command above. Already on
-1.x? Run `brew upgrade cred-share`. Version 2 can't read 1.x keys
-or messages, so both of you need it.
+**Ubuntu, Debian:**
 
-With Go:
+```sh
+curl -LO https://github.com/openchack/cred-share/releases/latest/download/cred-share_linux_amd64.deb
+sudo apt install ./cred-share_linux_amd64.deb
+```
+
+**Red Hat, Fedora, Rocky, AlmaLinux:**
+
+```sh
+sudo dnf install https://github.com/openchack/cred-share/releases/latest/download/cred-share_linux_amd64.rpm
+```
+
+On an ARM machine, use `arm64` in place of `amd64`. To upgrade, run the
+same commands again.
+
+**Windows**, with [Scoop](https://scoop.sh):
+
+```powershell
+scoop bucket add openchack https://github.com/openchack/scoop-bucket
+scoop install cred-share
+```
+
+Upgrade with `scoop update cred-share`.
+
+**With Go**, anywhere:
 
 ```sh
 go install github.com/openchack/cred-share/v2@latest
@@ -60,6 +80,11 @@ go install github.com/openchack/cred-share/v2@latest
 
 Or download a signed build for macOS, Linux or Windows from the
 [releases page](https://github.com/openchack/cred-share/releases/latest).
+
+Installed from the old `openchack/cred-share` Homebrew tap? It's gone; switch
+with `brew untap openchack/cred-share`, then the install command above.
+Already on 1.x? Upgrade the same way you installed. Version 2 can't read 1.x
+keys or messages, so both of you need it.
 
 ### Verify a download
 
