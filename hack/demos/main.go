@@ -25,6 +25,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"sort"
 	"strings"
 )
 
@@ -385,6 +386,7 @@ const (
 	bubbleH     = 30.0  // a one-line message
 	bubbleLineH = 18.0  // each line after the first
 	bubbleGap   = 10.0
+	typingH     = 30.0 // the empty bubble that shows the other person is typing
 	bubbleMaxW  = 420.0
 	chatHeadH   = 44.0
 	chatPad     = 16.0
@@ -606,24 +608,49 @@ func chatView(t *timeline, css *strings.Builder, msgs []chatMsg, me, other strin
 
 	bottom := chatHeadH + msgsH - 8 // where the newest message's bottom sits
 	fmt.Fprintf(&b, `<g clip-path="url(#msgs-%s)">`+"\n", id)
+	// What moves the messages up: each newer one as it posts, and, for the
+	// other person's, the typing bubble that holds its place while they type.
+	type shift struct{ at, by float64 }
+	shifts := func(j int) []shift {
+		m := msgs[j]
+		full := bubbleHeight(m) + bubbleGap
+		if m.who != other {
+			return []shift{{m.at, full}}
+		}
+		return []shift{{m.typedAt, typingH + bubbleGap}, {m.at, full - typingH - bubbleGap}}
+	}
 	for i, m := range msgs {
 		cls := fmt.Sprintf("m%s%d", id, i)
 		h := bubbleHeight(m)
-		// How far up it has moved: the newer messages below it.
+		var later []shift
+		for j := i + 1; j < len(msgs); j++ {
+			later = append(later, shifts(j)...)
+		}
+		sort.SliceStable(later, func(a, b int) bool { return later[a].at < later[b].at })
 		up := 0.0
-		for _, later := range msgs[i+1:] {
-			up += bubbleHeight(later) + bubbleGap
+		for _, sh := range later {
+			up += sh.by
 		}
 		// Without animation, every message sits where it ends up.
 		fmt.Fprintf(css, ".%s{animation:%s %.2fs linear infinite;transform:translateY(%.0fpx)}", cls, cls, total, -up)
 		fmt.Fprintf(css, "@keyframes %s{0%%,%.3f%%{opacity:0;transform:translateY(8px)}%.3f%%{opacity:1;transform:translateY(0)}", cls, max(pct(m.at, total)-0.001, 0), pct(m.at+appearAfter, total))
 		moved := 0.0
-		for _, later := range msgs[i+1:] {
-			fmt.Fprintf(css, "%.3f%%{transform:translateY(%.0fpx)}", pct(later.at, total), -moved)
-			moved += bubbleHeight(later) + bubbleGap
-			fmt.Fprintf(css, "%.3f%%{transform:translateY(%.0fpx)}", pct(later.at+scrollSecs, total), -moved)
+		for _, sh := range later {
+			fmt.Fprintf(css, "%.3f%%{transform:translateY(%.0fpx)}", pct(sh.at, total), -moved)
+			moved += sh.by
+			fmt.Fprintf(css, "%.3f%%{transform:translateY(%.0fpx)}", pct(sh.at+scrollSecs, total), -moved)
 		}
 		fmt.Fprintf(css, "96%%{opacity:1;transform:translateY(%.0fpx)}100%%{opacity:0;transform:translateY(%.0fpx)}}\n", -moved, -moved)
+
+		// The empty bubble, with dots, while the other person types this one.
+		if m.who == other {
+			ty := bottom - typingH
+			fmt.Fprintf(&b, `<g class="typing-bubble-%s %s"><rect x="%.1f" y="%.1f" width="58" height="%.0f" rx="15" fill="%s"/>`, id, t.window(m.typedAt+scrollSecs, m.at), x+chatPad, ty, typingH, ink)
+			for k := range 3 {
+				fmt.Fprintf(&b, `<circle class="tdot tdot%d" cx="%.1f" cy="%.1f" r="3.5" fill="%s"/>`, k, x+chatPad+17+float64(k)*12, ty+typingH/2, haze)
+			}
+			b.WriteString("</g>\n")
+		}
 
 		y := bottom - h
 		fmt.Fprintf(&b, `<g class="%s">`, cls)

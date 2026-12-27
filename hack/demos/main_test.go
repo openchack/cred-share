@@ -155,3 +155,15 @@ func TestTheOtherScreenShowsTyping(t *testing.T) {
 		}
 	}
 }
+
+// While one person types, the other's chat already holds an empty bubble
+// for the message to come, with dots, where it will appear.
+func TestTheOtherChatHoldsATypingBubble(t *testing.T) {
+	svg := render(fakeRecording())
+	// Thakku sends five messages and a key; Makku three and two encrypted ones.
+	for view, n := range map[string]int{"makku": 6, "thakku": 5} {
+		if got := strings.Count(svg, `class="typing-bubble-`+view+` `); got != n {
+			t.Errorf("%s's chat holds %d typing bubbles, want %d", view, got, n)
+		}
+	}
+}
