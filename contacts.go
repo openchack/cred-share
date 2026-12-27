@@ -8,12 +8,14 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 )
 
 // Saved contacts: a sender keeps a receiver's public key under a name, so
-// the receiver needn't send it again. The file holds one "name key" pair
-// per line. Public keys aren't secret, but the file decides who a name
+// the receiver needn't send it again. The file holds a name and its keys
+// on each line: one age key, or the SSH keys read from a key store such as
+// GitHub, each as TYPE:BASE64. Public keys aren't secret, but the file decides who a name
 // encrypts to, so it is owner-only like the key pair, and a saved name is
 // never pointed at a different key without removing it first.
 
@@ -21,7 +23,23 @@ const contactsFile = "contacts"
 
 func contactsPath(home string) string { return filepath.Join(keyDir(home), contactsFile) }
 
-type contact struct{ Name, Key string }
+type contact struct {
+	Name string
+	Keys []string
+}
+
+// fingerprint is the contact's keys' fingerprint; for one key, the key's.
+func (c contact) fingerprint() string { return keysFingerprint(c.Keys) }
+
+func keysFingerprint(keys []string) string { return Fingerprint(strings.Join(keys, " ")) }
+
+// sameKeys reports whether a and b hold the same keys, in any order.
+func sameKeys(a, b []string) bool {
+	a, b = slices.Clone(a), slices.Clone(b)
+	slices.Sort(a)
+	slices.Sort(b)
+	return slices.Equal(a, b)
+}
 
 var contactNameRE = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._@+-]{0,63}$`)
 
@@ -47,16 +65,17 @@ func loadContacts(home string) ([]contact, error) {
 
 	var cs []contact
 	sc := bufio.NewScanner(f)
+	sc.Buffer(nil, 1<<20) // a contact may have many SSH keys
 	for n := 1; sc.Scan(); n++ {
 		line := strings.TrimSpace(sc.Text())
 		if line == "" || strings.HasPrefix(line, "#") {
 			continue
 		}
 		fields := strings.Fields(line)
-		if len(fields) != 2 {
+		if len(fields) < 2 {
 			return nil, fmt.Errorf("%s line %d: want a name and a key", contactsPath(home), n)
 		}
-		cs = append(cs, contact{Name: fields[0], Key: fields[1]})
+		cs = append(cs, contact{Name: fields[0], Keys: fields[1:]})
 	}
 	return cs, sc.Err()
 }
@@ -64,16 +83,23 @@ func loadContacts(home string) ([]contact, error) {
 // saveContacts replaces the contacts file. It writes a sibling and renames
 // it over the old file, so a failure part way never loses the others.
 func saveContacts(home string, cs []contact) error {
+	var b strings.Builder
+	b.WriteString("# cred-share saved contacts: a name, then their public keys\n")
+	for _, c := range cs {
+		fmt.Fprintf(&b, "%s %s\n", c.Name, strings.Join(c.Keys, " "))
+	}
+	return replaceFile(home, contactsFile, b.String())
+}
+
+// replaceFile replaces a file in ~/.cred-share, readable only by the
+// user. It writes a sibling and renames it over the old file, so a failure
+// part way never loses what was there.
+func replaceFile(home, name, text string) error {
 	dir := keyDir(home)
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return err
 	}
-	var b strings.Builder
-	b.WriteString("# cred-share saved contacts: a name, then their public key\n")
-	for _, c := range cs {
-		fmt.Fprintf(&b, "%s %s\n", c.Name, c.Key)
-	}
-	tmp, err := os.CreateTemp(dir, contactsFile+".tmp*")
+	tmp, err := os.CreateTemp(dir, name+".tmp*")
 	if err != nil {
 		return err
 	}
@@ -83,14 +109,14 @@ func saveContacts(home string, cs []contact) error {
 		_ = tmp.Close()
 		return err
 	}
-	if _, err := tmp.WriteString(b.String()); err != nil {
+	if _, err := tmp.WriteString(text); err != nil {
 		_ = tmp.Close()
 		return err
 	}
 	if err := tmp.Close(); err != nil {
 		return err
 	}
-	return os.Rename(tmp.Name(), contactsPath(home))
+	return os.Rename(tmp.Name(), filepath.Join(dir, name))
 }
 
 func findContact(cs []contact, name string) (contact, bool) {

@@ -94,7 +94,7 @@ func removeOnceKey(home, path string) error {
 }
 
 // open opens msg with the receiver's everyday key, if there is one, or
-// else with one of their one-time keys. Call used once the secret has been
+// else with one of their one-time keys, or else with their SSH key. Call used once the secret has been
 // saved or handed on: it deletes a one-time key that opened the message.
 // Until then the key is kept, so a secret that couldn't be delivered (a
 // file that exists, output that isn't printed) isn't lost with it.
@@ -125,6 +125,15 @@ func (a *app) open(id *identity, msg string) (p Payload, used func() error, err 
 		}
 		err = oerr
 	}
+	// Then the receiver's SSH keys, for a message to the keys they publish.
+	p, ok, serr := a.openWithSSH(msg, err)
+	if ok {
+		return p, noop, nil
+	}
+	if serr != nil && !notForKey(serr) {
+		return Payload{}, noop, serr
+	}
+	err = serr
 	if err == nil {
 		// No key to try: still say if the message itself is damaged.
 		probe, gerr := age.GenerateX25519Identity()

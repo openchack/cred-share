@@ -1,6 +1,7 @@
 package main
 
 import (
+	"encoding/base64"
 	"errors"
 	"fmt"
 	"io"
@@ -11,6 +12,8 @@ import (
 	"time"
 
 	"filippo.io/age"
+	"filippo.io/age/agessh"
+	"golang.org/x/crypto/ssh"
 )
 
 const (
@@ -73,15 +76,47 @@ func parseKeyFile(r io.Reader, name string) (*identity, error) {
 
 // parseRecipient parses a public key, X25519 or post-quantum, ignoring
 // any whitespace a chat client put inside it, and returns it with its
-// canonical form.
+// canonical form. It also parses an SSH key in cred-share's one-word form,
+// TYPE:BASE64, as saved contacts hold the keys read from a key store.
 func parseRecipient(s string) (age.Recipient, string, error) {
 	s = strings.Join(strings.Fields(s), "")
+	if t, b64, ok := strings.Cut(s, ":"); ok && (t == sshEd25519 || t == sshRSA) {
+		return parseSSHRecipient(t + " " + b64)
+	}
 	if strings.HasPrefix(s, "age1pq1") {
 		r, err := age.ParseHybridRecipient(s)
 		return r, s, err
 	}
 	r, err := age.ParseX25519Recipient(s)
 	return r, s, err
+}
+
+const (
+	sshEd25519 = "ssh-ed25519"
+	sshRSA     = "ssh-rsa"
+)
+
+// parseSSHRecipient parses an SSH public key, a line of authorized_keys,
+// that age can encrypt to: ssh-ed25519 or ssh-rsa. Its canonical form is
+// TYPE:BASE64, without the comment.
+func parseSSHRecipient(line string) (age.Recipient, string, error) {
+	pk, _, _, _, err := ssh.ParseAuthorizedKey([]byte(line))
+	if err != nil {
+		return nil, "", fmt.Errorf("malformed SSH key: %w", err)
+	}
+	var r age.Recipient
+	switch pk.Type() {
+	case sshEd25519:
+		r, err = agessh.NewEd25519Recipient(pk)
+	case sshRSA:
+		r, err = agessh.NewRSARecipient(pk)
+	default:
+		return nil, "", fmt.Errorf("unsupported SSH key type %s", pk.Type())
+	}
+	if err != nil {
+		return nil, "", err
+	}
+	return r, pk.Type() + ":" + base64.StdEncoding.EncodeToString(pk.Marshal()), nil
 }
 
 func keyDir(home string) string       { return filepath.Join(home, credShareDir) }

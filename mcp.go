@@ -61,9 +61,9 @@ var mcpTools = []mcpTool{
 			"message": str("the cs1. message from the sender"),
 			"path":    str("where to save the secret; never over an existing file. Optional for a file secret, which defaults to the sender's file name"),
 		}, "message")},
-	{"send", "Encrypt the file at path to a receiver's public key or saved name, and return the cs1. message to give them. The file's contents are never returned.",
+	{"send", "Encrypt the file at path to a receiver's public key, saved name or published SSH keys, and return the cs1. message to give them. The file's contents are never returned.",
 		object(map[string]any{
-			"to":      str("the receiver's public key (age1...) or a saved contact's name"),
+			"to":      str("the receiver's public key (age1...), a saved contact's name, or gh:USER or gl:USER for the SSH keys they publish on GitHub or GitLab"),
 			"path":    str("the file holding the secret"),
 			"as_text": map[string]any{"type": "boolean", "description": "send the file's contents as a text secret, not as a file"},
 		}, "to", "path")},
@@ -261,7 +261,7 @@ func (a *app) mcpReceive(msg, path string) (string, map[string]any, error) {
 }
 
 func (a *app) mcpSend(to, path string, asText bool) (string, map[string]any, error) {
-	key, name, err := resolveRecipient(a.home, to)
+	rcpt, err := a.resolveTo(to, false)
 	if err != nil {
 		return "", nil, err
 	}
@@ -273,39 +273,23 @@ func (a *app) mcpSend(to, path string, asText bool) (string, map[string]any, err
 	if asText {
 		p = Payload{Type: typeText, Data: data}
 	}
-	msg, err := Seal(key, p)
+	msg, err := SealTo(rcpt.keys, p)
 	if err != nil {
 		return "", nil, err
 	}
-	fp := Fingerprint(key)
-	who := "the receiver"
+	if rcpt.pin != nil {
+		if err := rcpt.pin(); err != nil {
+			return "", nil, err
+		}
+	}
+	fp := keysFingerprint(rcpt.keys)
+	who, name := "the receiver", rcpt.name
+	if name == "" {
+		name = rcpt.source
+	}
 	if name != "" {
 		who = name
 	}
 	text := fmt.Sprintf("Send this message to %s:\n%s\nReceiver key fingerprint: %s", who, msg, fp)
 	return text, map[string]any{"message": msg, "fingerprint": fp, "to": name}, nil
-}
-
-// resolveRecipient takes a public key, or a saved contact's name, and
-// returns the key (and the name, for a contact).
-func resolveRecipient(home, to string) (key, name string, err error) {
-	key = strings.TrimSpace(to)
-	if key == "" {
-		return "", "", errors.New("the receiver's public key or saved name is required")
-	}
-	if validContactName(key) == nil {
-		contacts, err := loadContacts(home)
-		if err != nil {
-			return "", "", fmt.Errorf("reading saved contacts: %w", err)
-		}
-		c, ok := findContact(contacts, key)
-		if !ok {
-			return "", "", fmt.Errorf("no saved contact %q; give their public key (age1...)", key)
-		}
-		name, key = c.Name, c.Key
-	}
-	if _, key, err = parseRecipient(key); err != nil {
-		return "", "", fmt.Errorf("invalid public key: %w", err)
-	}
-	return key, name, nil
 }

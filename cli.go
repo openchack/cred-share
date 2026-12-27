@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
+	"net/http"
 	"os"
 	"path/filepath"
 	"strings"
@@ -32,6 +33,9 @@ type app struct {
 	outToProgram bool
 	// upd finds and installs new versions; nil means it never looks.
 	upd *updater
+	// keysClient reads SSH keys from key stores such as GitHub; nil means
+	// a plain client. Tests point it at a stand-in for the network.
+	keysClient *http.Client
 
 	br *bufio.Reader
 }
@@ -119,6 +123,8 @@ func (a *app) dispatch(args []string) int {
 		return a.send(args[1:])
 	case "contacts":
 		return a.contacts(args[1:])
+	case "config":
+		return a.config(args[1:])
 	case "templates":
 		return a.templates(args[1:])
 	case "run":
@@ -368,8 +374,9 @@ func (a *app) send(args []string) int {
 	fs := a.flags("send")
 	kind := fs.String("type", "", "what to send: text or file (default text, or file when -file is given)")
 	file := fs.String("file", "", "path of the file to send (implies -type=file)")
-	to := fs.String("to", "", "the receiver's public key (age1...) or a saved contact's name; prompted for when omitted")
+	to := fs.String("to", "", "the receiver's public key (age1...), a saved contact's name, or gh:USER or gl:USER for the SSH keys they publish on GitHub or GitLab; prompted for when omitted")
 	save := fs.String("save", "", "save the receiver's key under this name, to send with -to NAME next time")
+	acceptNew := fs.Bool("accept-new-keys", false, "use the keys a store such as GitHub publishes even if they changed since last time")
 	showFP := fs.Bool("fingerprint", false, "also show the key's fingerprint, to compare with the other person on a call")
 	tmplName := fs.String("template", "", "ask for the fields of a common secret: "+templateNames()+" (see cred-share templates)")
 	if code, ok := parseFlags(fs, args); !ok {
@@ -417,40 +424,28 @@ func (a *app) send(args []string) int {
 			key += strings.TrimSpace(more)
 		}
 	}
-	// Whitespace a chat put inside a key is ignored; names have none.
-	key = strings.Join(strings.Fields(key), "")
-	if key == "" {
-		return a.fail("the receiver's public key is required")
-	}
-	if strings.HasPrefix(key, "LS0tLS1CRUdJTi") { // base64 of "-----BEGIN"
-		return a.fail("that is a key from an older version of cred-share. Ask the receiver to upgrade and run `cred-share receive` for a new key.")
+	rcpt, err := a.resolveTo(key, *acceptNew)
+	if err != nil {
+		return a.fail("%v", err)
 	}
 	contacts, err := loadContacts(a.home)
 	if err != nil {
 		return a.fail("reading saved contacts: %v", err)
 	}
-	// Anything that can't be a key but could be a name is looked up.
-	name := ""
-	if validContactName(key) == nil {
-		c, ok := findContact(contacts, key)
-		if !ok {
-			return a.fail("no saved contact %q. Give their public key (age1...), and add -save %s to save it.", key, key)
-		}
-		name, key = c.Name, c.Key
-	}
-	if _, key, err = parseRecipient(key); err != nil {
-		return a.fail("invalid public key: %v", err)
-	}
+	fp := keysFingerprint(rcpt.keys)
 	if *save != "" {
-		if c, ok := findContact(contacts, *save); ok && c.Key != key {
-			return a.fail("%q is already saved with a different key (fingerprint %s; this key is %s). If their key really changed, remove it first: cred-share contacts rm %s", *save, Fingerprint(c.Key), Fingerprint(key), *save)
+		if c, ok := findContact(contacts, *save); ok && !sameKeys(c.Keys, rcpt.keys) {
+			return a.fail("%q is already saved with a different key (fingerprint %s; this key is %s). If their key really changed, remove it first: cred-share contacts rm %s", *save, c.fingerprint(), fp, *save)
 		}
 	}
 	if *showFP {
-		if name != "" {
-			fmt.Fprintf(a.errOut, "Receiver key fingerprint: %s  (saved as %s)\n", Fingerprint(key), name)
-		} else {
-			fmt.Fprintf(a.errOut, "Receiver key fingerprint: %s  (it should match the one the receiver sees)\n", Fingerprint(key))
+		switch {
+		case rcpt.name != "":
+			fmt.Fprintf(a.errOut, "Receiver key fingerprint: %s  (saved as %s)\n", fp, rcpt.name)
+		case rcpt.source != "":
+			fmt.Fprintf(a.errOut, "Receiver key fingerprint: %s  (the keys %s publishes)\n", fp, rcpt.source)
+		default:
+			fmt.Fprintf(a.errOut, "Receiver key fingerprint: %s  (it should match the one the receiver sees)\n", fp)
 		}
 	}
 
@@ -495,13 +490,18 @@ func (a *app) send(args []string) int {
 		}
 	}
 
-	msg, err := Seal(key, p)
+	msg, err := SealTo(rcpt.keys, p)
 	if err != nil {
 		return a.fail("%v", err)
 	}
+	if rcpt.pin != nil {
+		if err := rcpt.pin(); err != nil {
+			fmt.Fprintf(a.errOut, "Couldn't remember %s's keys, to warn if they change: %v\n", rcpt.source, err)
+		}
+	}
 	if *save != "" {
 		if _, ok := findContact(contacts, *save); !ok {
-			if err := saveContacts(a.home, append(contacts, contact{Name: *save, Key: key})); err != nil {
+			if err := saveContacts(a.home, append(contacts, contact{Name: *save, Keys: rcpt.keys})); err != nil {
 				return a.fail("saving contact: %v", err)
 			}
 		}
@@ -529,7 +529,7 @@ func (a *app) contacts(args []string) int {
 		}
 		var b strings.Builder
 		for _, c := range cs {
-			fmt.Fprintf(&b, "%-*s  %s  %s\n", width, c.Name, Fingerprint(c.Key), c.Key)
+			fmt.Fprintf(&b, "%-*s  %s  %s\n", width, c.Name, c.fingerprint(), strings.Join(c.Keys, " "))
 		}
 		return a.emit([]byte(b.String()))
 	case len(args) == 2 && args[0] == "rm":
@@ -570,12 +570,14 @@ COMMANDS:
               it), text is only printed with --print. --once makes a
               one-time key, deleted once it has opened a message; --pq
               makes it post-quantum.
-    send [-to KEY|NAME] [-save NAME] [-type text|file] [-file PATH]
-         [-template NAME]
+    send [-to KEY|NAME|gh:USER|gl:USER] [-save NAME] [-type text|file]
+         [-file PATH] [-template NAME] [--accept-new-keys]
               Encrypt a secret, or a file, to the receiver's public key and
               print a one-line message to send back to them. -save NAME
               keeps their key, so next time -to NAME is enough. -template
-              asks for the fields of a common secret, such as db.
+              asks for the fields of a common secret, such as db. -to
+              gh:USER or gl:USER encrypts to the SSH keys they publish on
+              GitHub or GitLab; if those change, it asks first.
     templates List the templates for send -template, with their fields.
     run (--env NAME | --file-env NAME) [MESSAGE] -- COMMAND [ARGS...]
               Decrypt MESSAGE and run COMMAND with the secret in the
@@ -584,6 +586,10 @@ COMMANDS:
               secret is never printed: for AI agents and scripts.
     contacts [rm NAME]
               List saved contacts with their fingerprints, or remove one.
+    config [init]
+              Print the key stores (gh, gl), the default store and aliases
+              in use. init writes the defaults to ~/.cred-share/config, to
+              edit.
     keygen [-f|--force] [--pq]
               Generate your key pair (done for you on first receive).
               --force replaces it. --pq makes it post-quantum (age1pq1...,
@@ -601,6 +607,7 @@ EXAMPLES:
     cred-share send                         # sender: paste the key, type the secret
     cred-share send -to age1... -save thakku # and save their key as thakku
     cred-share send -to thakku               # next time: no key needed
+    cred-share send -to gh:thakku            # to thakku's SSH keys on GitHub
     cred-share send -to age1... -file .env
     cred-share send -to thakku -template db  # asks for DB URL, host, ...
     pbpaste | cred-share send -to age1...
@@ -608,6 +615,8 @@ EXAMPLES:
 
 Keys live in ~/.cred-share. To check no one in the chat swapped the key,
 add --fingerprint to receive and send, and compare the two on a call.
+Where gh:, gl: and a bare name look for keys is set in ~/.cred-share/config:
+see cred-share config.
 
 Once a week, a command run in a terminal also checks for a newer release.
 Set CRED_SHARE_NO_UPDATE_CHECK=1 to turn that off.

@@ -42,9 +42,19 @@ type Payload struct {
 // ChaCha20-Poly1305, so there is no size limit and the ciphertext is
 // authenticated.
 func Seal(recipient string, p Payload) (string, error) {
-	r, _, err := parseRecipient(recipient)
-	if err != nil {
-		return "", fmt.Errorf("invalid public key: %w", err)
+	return SealTo([]string{recipient}, p)
+}
+
+// SealTo is Seal to several public keys: any one of their private keys
+// opens the message, as for a receiver's SSH keys read from GitHub.
+func SealTo(recipients []string, p Payload) (string, error) {
+	rs := make([]age.Recipient, 0, len(recipients))
+	for _, k := range recipients {
+		r, _, err := parseRecipient(k)
+		if err != nil {
+			return "", fmt.Errorf("invalid public key: %w", err)
+		}
+		rs = append(rs, r)
 	}
 	plain, err := json.Marshal(p)
 	if err != nil {
@@ -52,7 +62,7 @@ func Seal(recipient string, p Payload) (string, error) {
 	}
 
 	var buf bytes.Buffer
-	w, err := age.Encrypt(&buf, r)
+	w, err := age.Encrypt(&buf, rs...)
 	if err != nil {
 		return "", err
 	}

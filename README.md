@@ -29,6 +29,8 @@ and Makku saves it. The next day only the encrypted message crosses the chat.
 - **Saved contacts:** `-save thakku` keeps the receiver's key, so next time
   `cred-share send -to thakku` is enough and they don't send their key again.
   A saved name never switches to a different key.
+- **GitHub and GitLab keys:** `-to gh:thakku` encrypts to the SSH keys
+  Thakku already publishes on GitHub, so they don't have to send a key first.
 
 cred-share is by [openchack](https://openchack.com/), a sack of open-source
 tools. Its page: [openchack.com/projects/cred-share](https://openchack.com/projects/cred-share/).
@@ -182,6 +184,61 @@ Saved contacts live in `~/.cred-share/contacts`, readable only by you. A
 saved name never switches to a different key: if someone's key really
 changed, remove the name and save it again.
 
+**Send to someone's GitHub or GitLab keys**
+
+GitHub and GitLab publish each user's SSH public keys. cred-share can
+encrypt to those, so the receiver doesn't have to send you a key first:
+
+```sh
+cred-share send -to gh:thakku                    # https://github.com/thakku.keys
+cred-share send -to gl:thakku                    # https://gitlab.com/thakku.keys
+cred-share send -to gl:thakku@git.example.com    # a self-hosted GitLab
+cred-share send -to gh:thakku -save thakku       # and save the keys as thakku
+```
+
+The message is encrypted to each of their `ssh-ed25519` and `ssh-rsa` keys.
+Hardware (`sk-`) and ECDSA keys can't be used; if they have no other key,
+ask them for a cred-share public key instead. To open it, the receiver runs
+`cred-share receive` as usual. It tries `~/.ssh/id_ed25519` and
+`~/.ssh/id_rsa` after their cred-share keys, and asks for the key's
+passphrase if it has one.
+
+cred-share remembers the keys it read for each `gh:USER`. If they change
+later, it warns you and asks before encrypting to the new keys (or, when it
+can't ask, stops unless you add `--accept-new-keys`). SSH keys aren't
+post-quantum, and you trust GitHub or GitLab to serve the right keys. For a
+secret that needs more, use a cred-share key.
+
+**Key stores, the default store and aliases**
+
+`gh` and `gl` are key stores: a URL with `{user}` in it. You can point them
+at your own GitHub Enterprise or GitLab, add stores, choose what a bare name
+like `-to thakku` means, and add aliases, in `~/.cred-share/config`:
+
+```sh
+cred-share config        # print the settings in use
+cred-share config init   # write the defaults to ~/.cred-share/config, to edit
+```
+
+```toml
+default_store = "local"
+
+[stores]
+gh = "https://github.com/{user}.keys"
+gl = "https://gitlab.com/{user}.keys"
+work = "https://git.example.com/{user}.keys"
+
+[aliases]
+thakku = "gh:thakku-dev"
+```
+
+`-to X` is looked up in this order: `STORE:USER` (such as `gh:thakku`, or
+`local:thakku` for a saved contact), an alias, a saved contact, and last
+`default_store:X`. The default store is `local`, your saved contacts, so a
+typo in a name never encrypts to a stranger's keys. Set
+`default_store = "gh"` to look bare names up on GitHub. `local` is built in
+and can't be changed. Store URLs must be `https`.
+
 **Sending a database login, an API key or similar**
 
 `-template` asks for the fields of a common kind of secret one by one and
@@ -226,11 +283,12 @@ claude mcp add cred-share -- cred-share mcp
 | Command | Options |
 | --- | --- |
 | `receive [MESSAGE]` | `-o PATH` where to save a received file or text secret; `--print` print a text secret even into a pipe; `--once` use a one-time key; `--fingerprint` show the key's fingerprint |
-| `send` | `-to KEY\|NAME` receiver's public key or saved name; `-save NAME` save the key; `-file PATH` send a file; `-type text\|file`; `-template NAME` ask for a common secret's fields; `--fingerprint` show the key's fingerprint |
+| `send` | `-to KEY\|NAME\|gh:USER\|gl:USER` receiver's public key, saved name, or the SSH keys they publish; `-save NAME` save the key; `--accept-new-keys` use published keys that changed; `-file PATH` send a file; `-type text\|file`; `-template NAME` ask for a common secret's fields; `--fingerprint` show the key's fingerprint |
 | `templates` | list the templates for `send -template`, with their fields |
 | `run [MESSAGE] -- COMMAND` | `--env NAME` pass a text secret in a variable; `--file-env NAME` pass a file as a temporary file's path |
 | `mcp` | run as an MCP server for AI agents: tools `public_key`, `receive`, `send`, which never return a secret |
 | `contacts [rm NAME]` | list saved contacts, or remove one |
+| `config [init]` | print the key stores, default store and aliases in use; `init` writes the defaults to `~/.cred-share/config` |
 | `keygen` | `-f`, `--force` replace your key pair (messages sent to the old key become unreadable); `--pq` post-quantum; `--fingerprint` |
 | `update` | update to the latest release (a package manager's install is told its command) |
 | `version`, `help` | |
@@ -284,6 +342,8 @@ the chat: whatever you print goes into your context and the transcript.
 - Send: write the secret to a file without printing it, then run
   `cred-share send -to NAME -file PATH` (or `cred-share send -to NAME < PATH`
   to send its contents as text), and give the user the `cs1.` message.
+  `-to gh:USER` or `-to gl:USER` sends to the SSH keys someone publishes on
+  GitHub or GitLab.
 - Use these non-interactive forms; don't run bare `cred-share receive` or
   `cred-share send`, which wait for input you can't type.
 ```
