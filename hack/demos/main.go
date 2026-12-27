@@ -554,7 +554,7 @@ func render(r recording) string {
 	var b strings.Builder
 	fmt.Fprintf(&b, `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 %.0f %.0f" width="%.0f" height="%.0f" role="img" aria-labelledby="t">`+"\n", width, height, width, height)
 	b.WriteString(`<title id="t">Alice and Bob, each at their own computer with a chat to the other above a terminal. Alice asks Bob for the staging DB password; Bob asks her to run cred-share receive. Alice posts her public key, Bob runs cred-share send -save alice and posts the encrypted message, and Alice decrypts it in her terminal. The next day Alice asks for the deploy token: Bob runs cred-share send -to alice, since her key was saved, and only the encrypted message crosses the chat.</title>` + "\n")
-	fmt.Fprintf(&b, "<style>\ntext{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,'DejaVu Sans Mono',monospace;font-size:%.0fpx;white-space:pre}\n.ui{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif}\n%s%s@media (prefers-reduced-motion:reduce){*{animation:none!important}}\n</style>\n", fontPx, t.css.String(), chatCSS.String())
+	fmt.Fprintf(&b, "<style>\ntext{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,'DejaVu Sans Mono',monospace;font-size:%.0fpx;white-space:pre}\n.ui{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif}\n.tdot{animation:tdot 1.2s ease-in-out infinite}.tdot1{animation-delay:.2s}.tdot2{animation-delay:.4s}@keyframes tdot{0%%,60%%,100%%{opacity:.3}30%%{opacity:1}}\n%s%s@media (prefers-reduced-motion:reduce){*{animation:none!important}}\n</style>\n", fontPx, t.css.String(), chatCSS.String())
 
 	b.WriteString(chats.String())
 
@@ -591,6 +591,18 @@ func chatView(t *timeline, css *strings.Builder, msgs []chatMsg, me, other strin
 		x+chatPad+avatarR, chatHeadH/2, avatarR, slate, x+chatPad+avatarR, chatHeadH/2+4.5, mist, other[:1])
 	fmt.Fprintf(&b, `<text class="ui" x="%.1f" y="%.1f" fill="%s" font-size="14" font-weight="700">%s</text>`+"\n", x+chatPad+2*avatarR+10, chatHeadH/2+5, mist, other)
 	fmt.Fprintf(&b, `<text class="ui" x="%.1f" y="%.1f" fill="%s" font-size="12" text-anchor="end">%s's computer</text>`+"\n", x+w-chatPad, chatHeadH/2+4, haze, me)
+	// While the other person types, their name says so, with dots that pulse.
+	tx := x + chatPad + 2*avatarR + 10 + float64(len(other))*7.8 + 8
+	for _, m := range msgs {
+		if m.who != other || m.mono {
+			continue
+		}
+		fmt.Fprintf(&b, `<g class="typing-%s %s"><text class="ui" x="%.1f" y="%.1f" fill="%s" font-size="12" font-style="italic">typing</text>`, strings.ToLower(other), t.window(m.typedAt, m.at), tx, chatHeadH/2+4.5, haze)
+		for k := range 3 {
+			fmt.Fprintf(&b, `<circle class="tdot tdot%d" cx="%.1f" cy="%.1f" r="2" fill="%s"/>`, k, tx+44+float64(k)*7, chatHeadH/2+1.5, haze)
+		}
+		b.WriteString("</g>\n")
+	}
 
 	bottom := chatHeadH + msgsH - 8 // where the newest message's bottom sits
 	fmt.Fprintf(&b, `<g clip-path="url(#msgs-%s)">`+"\n", id)
