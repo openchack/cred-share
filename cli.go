@@ -123,6 +123,8 @@ func (a *app) dispatch(args []string) int {
 		return a.contacts(args[1:])
 	case "templates":
 		return a.templates(args[1:])
+	case "run":
+		return a.runCommand(args[1:])
 	case "update":
 		return a.update(args[1:])
 	default:
@@ -487,6 +489,11 @@ COMMANDS:
               keeps their key, so next time -to NAME is enough. -template
               asks for the fields of a common secret, such as db.
     templates List the templates for send -template, with their fields.
+    run (--env NAME | --file-env NAME) [MESSAGE] -- COMMAND [ARGS...]
+              Decrypt MESSAGE and run COMMAND with the secret in the
+              variable NAME (--env), or a file's in a temporary file whose
+              path is in NAME (--file-env), removed when COMMAND ends. The
+              secret is never printed: for AI agents and scripts.
     contacts [rm NAME]
               List saved contacts with their fingerprints, or remove one.
     keygen [-f|--force]
