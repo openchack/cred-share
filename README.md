@@ -80,6 +80,7 @@ go install github.com/openchack/cred-share/v2@latest
 
 Or download a signed build for macOS, Linux or Windows from the
 [releases page](https://github.com/openchack/cred-share/releases/latest).
+Update a downloaded build with `cred-share update`.
 
 Installed from the old `openchack/cred-share` Homebrew tap? It's gone; switch
 with `brew untap openchack/cred-share`, then the install command above.
@@ -165,6 +166,7 @@ own key, the fingerprints won't match.
 | `send` | `-to KEY\|NAME` receiver's public key or saved name; `-save NAME` save the key; `-file PATH` send a file; `-type text\|file` |
 | `contacts [rm NAME]` | list saved contacts, or remove one |
 | `keygen` | `-f`, `--force` replace your key pair (messages sent to the old key become unreadable) |
+| `update` | update to the latest release (a package manager's install is told its command) |
 | `version`, `help` | |
 
 ## How it works
@@ -189,6 +191,9 @@ read it.
 - Someone with access to the chat could swap in their own key. If that
   matters, compare the fingerprint on a call.
 - Rotate the secret after sharing it, if you can.
+- Once a week, cred-share asks GitHub for the latest version when you run it
+  in a terminal, and tells you if there's a newer one. Nothing about you or
+  your secrets is sent. Set `CRED_SHARE_NO_UPDATE_CHECK=1` to turn it off.
 
 ### Upgrading from 1.0
 
