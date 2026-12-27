@@ -69,7 +69,7 @@ func (a *app) complete(args []string) int {
 		fmt.Fprintf(&b, "%s\t%s\n", c.value, c.description)
 	}
 	b.WriteString(directive + "\n")
-	_, _ = io.WriteString(a.out, b.String())
+	_, _ = io.WriteString(a.out, b.String()) // a shell mid-completion can't show an error
 	return 0
 }
 
@@ -273,17 +273,16 @@ func (a *app) completion(args []string) int {
 	}
 	switch args[0] {
 	case "bash":
-		_, _ = io.WriteString(a.out, bashCompletion)
+		return a.emit([]byte(bashCompletion))
 	case "zsh":
-		_, _ = io.WriteString(a.out, zshCompletion)
+		return a.emit([]byte(zshCompletion))
 	case "fish":
-		_, _ = io.WriteString(a.out, fishCompletion)
+		return a.emit([]byte(fishCompletion))
 	case "-h", "-help", "--help":
-		_, _ = io.WriteString(a.out, completionHelp)
+		return a.emit([]byte(completionHelp))
 	default:
 		return a.usageError(fmt.Sprintf("unknown shell %q: cred-share completion knows bash, zsh and fish", args[0]))
 	}
-	return 0
 }
 
 func (a *app) usageError(msg string) int {

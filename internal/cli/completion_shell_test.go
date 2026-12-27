@@ -1,11 +1,15 @@
 package cli
 
 import (
+	"go/ast"
+	"go/parser"
+	"go/token"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"runtime"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -16,6 +20,22 @@ import (
 // "cred-share" on PATH being this test binary: TestMain runs the CLI
 // instead of the tests when asCLIEnv is set.
 const asCLIEnv = "CRED_SHARE_TEST_RUN_AS_CLI"
+
+// requireShellsEnv, set in CI, turns a missing zsh or fish from a skip
+// into a failure, so their tests can't quietly stop running.
+const requireShellsEnv = "CRED_SHARE_TEST_REQUIRE_SHELLS"
+
+func lookShell(t *testing.T, name string) string {
+	t.Helper()
+	p, err := exec.LookPath(name)
+	if err != nil {
+		if os.Getenv(requireShellsEnv) == "1" {
+			t.Fatalf("no %s on this machine, and %s=1", name, requireShellsEnv)
+		}
+		t.Skipf("no %s on this machine", name)
+	}
+	return p
+}
 
 func TestMain(m *testing.M) {
 	if os.Getenv(asCLIEnv) == "1" {
@@ -55,9 +75,14 @@ func runShell(t *testing.T, shell string, env []string, script string) []string 
 	t.Helper()
 	cmd := exec.Command(shell, "-c", script) // #nosec G204 -- a fixed test script in a shell found on this machine
 	cmd.Env = env
-	out, err := cmd.CombinedOutput()
+	// Only stdout is the completions. Under go test -cover, the parallel
+	// runs of this binary can race writing coverage data and say so on
+	// stderr, which isn't what a shell would show either.
+	var stderr strings.Builder
+	cmd.Stderr = &stderr
+	out, err := cmd.Output()
 	if err != nil {
-		t.Fatalf("%s: %v\n%s", shell, err, out)
+		t.Fatalf("%s: %v\n%s%s", shell, err, out, stderr.String())
 	}
 	var lines []string
 	for _, l := range strings.Split(strings.TrimSpace(string(out)), "\n") {
@@ -125,10 +150,7 @@ complete -p cred-share`
 // TestZshCompletionScript runs _cred-share with zsh's completion builtins
 // (compdef, _describe, _files) stubbed to print what they're given.
 func TestZshCompletionScript(t *testing.T) {
-	zsh, err := exec.LookPath("zsh")
-	if err != nil {
-		t.Skip("no zsh on this machine")
-	}
+	zsh := lookShell(t, "zsh")
 	env := shellEnv(t)
 	cases := []struct {
 		name  string
@@ -166,10 +188,7 @@ _cred-share`
 }
 
 func TestFishCompletionScriptParses(t *testing.T) {
-	fish, err := exec.LookPath("fish")
-	if err != nil {
-		t.Skip("no fish on this machine")
-	}
+	fish := lookShell(t, "fish")
 	cmd := exec.Command(fish, "--no-execute") // #nosec G204 -- fish found on this machine
 	cmd.Stdin = strings.NewReader(fishCompletion)
 	if out, err := cmd.CombinedOutput(); err != nil {
@@ -177,30 +196,112 @@ func TestFishCompletionScriptParses(t *testing.T) {
 	}
 }
 
-// Every command dispatch knows is offered, so a new one isn't forgotten.
-func TestEveryCommandIsCompleted(t *testing.T) {
-	a := &app{home: t.TempDir(), out: new(strings.Builder), errOut: new(strings.Builder)}
-	for _, c := range completionCommands {
-		if c.name == "help" || c.name == "version" {
-			continue
-		}
-		out, errOut := new(strings.Builder), new(strings.Builder)
-		a.out, a.errOut = out, errOut
-		a.in = strings.NewReader("")
-		if code := a.dispatch([]string{c.name, "-h"}); code == 2 && strings.Contains(errOut.String(), "Unknown command") {
-			t.Errorf("completion offers %q, which isn't a command", c.name)
+// TestFishCompletionScript completes in fish itself, with complete -C,
+// which prints what Tab would offer.
+func TestFishCompletionScript(t *testing.T) {
+	fish := lookShell(t, "fish")
+	env := shellEnv(t)
+	cases := []struct {
+		name string
+		line string
+		want []string
+	}{
+		{"command", `cred-share rec`, []string{"receive\tshow your public key, then decrypt a message"}},
+		{"saved contact", `cred-share send -to th`, []string{"thakku\tsaved contact"}},
+		{"template", `cred-share send -template aw`, []string{"aws\t" + templateDescription(t, "aws")}},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			got := runShell(t, fish, env, "cred-share completion fish | source\ncomplete -C '"+tc.line+"'")
+			if !slices.Equal(got, tc.want) {
+				t.Errorf("got %q, want %q", got, tc.want)
+			}
+		})
+	}
+}
+
+func templateDescription(t *testing.T, name string) string {
+	t.Helper()
+	a := &app{home: t.TempDir()}
+	candidates, _ := a.completions([]string{"send", "-template", name})
+	for _, c := range candidates {
+		if c.value == name {
+			return c.description
 		}
 	}
+	t.Fatalf("no template %q", name)
+	return ""
+}
+
+// TestEveryCommandIsCompleted reads dispatch's switch from cli.go, so a
+// command added there and not to completionCommands fails here, and so
+// does a completion entry that isn't a command.
+func TestEveryCommandIsCompleted(t *testing.T) {
+	commands := dispatchCommands(t)
+	var offered []string
+	for _, c := range completionCommands {
+		offered = append(offered, c.name)
+	}
+	for _, name := range commands {
+		if !slices.Contains(offered, name) {
+			t.Errorf("%q is a command, but completion doesn't offer it: add it to completionCommands", name)
+		}
+	}
+	for _, name := range offered {
+		if !slices.Contains(commands, name) {
+			t.Errorf("completion offers %q, which isn't a command", name)
+		}
+	}
+}
+
+// dispatchCommands are the case labels of dispatch's switch, leaving out
+// flag spellings like --help and the hidden __complete.
+func dispatchCommands(t *testing.T) []string {
+	t.Helper()
+	file, err := parser.ParseFile(token.NewFileSet(), "cli.go", nil, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var names []string
+	ast.Inspect(file, func(n ast.Node) bool {
+		fn, ok := n.(*ast.FuncDecl)
+		if !ok || fn.Name.Name != "dispatch" {
+			return true
+		}
+		ast.Inspect(fn.Body, func(n ast.Node) bool {
+			cc, ok := n.(*ast.CaseClause)
+			if !ok {
+				return true
+			}
+			for _, e := range cc.List {
+				lit, ok := e.(*ast.BasicLit)
+				if !ok || lit.Kind != token.STRING {
+					continue // completeCommand, the hidden one
+				}
+				name, err := strconv.Unquote(lit.Value)
+				if err != nil {
+					t.Fatal(err)
+				}
+				if !strings.HasPrefix(name, "-") {
+					names = append(names, name)
+				}
+			}
+			return true
+		})
+		return false
+	})
+	if len(names) == 0 {
+		t.Fatal("found no commands in dispatch: has it moved out of cli.go?")
+	}
+	return names
 }
 
 // TestZshCompletionAutoloaded is how Homebrew and the .deb/.rpm packages
 // install it: the script as the file _cred-share on fpath, autoloaded by
 // compinit. The very first Tab must complete, not just register.
 func TestZshCompletionAutoloaded(t *testing.T) {
-	zsh, err := exec.LookPath("zsh")
-	if err != nil {
-		t.Skip("no zsh on this machine")
-	}
+	zsh := lookShell(t, "zsh")
 	env := shellEnv(t)
 	dir := t.TempDir()
 	if err := os.WriteFile(filepath.Join(dir, "_cred-share"), []byte(zshCompletion), 0o600); err != nil {

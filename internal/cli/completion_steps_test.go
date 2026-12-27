@@ -120,7 +120,8 @@ func (w *world) updateCheckIsDue() error {
 }
 
 func (w *world) noUpdateCheckRan() error {
-	time.Sleep(10 * time.Millisecond) // a check would have started at once
+	// app.run waits for a check it started before returning, so any
+	// request would already be counted.
 	if n := w.check.requests.Load(); n != 0 {
 		return fmt.Errorf("completing made %d update request(s)", n)
 	}
