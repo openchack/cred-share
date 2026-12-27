@@ -41,7 +41,7 @@ sast:
 FUZZTIME ?= 30s
 .PHONY: fuzz
 fuzz:
-	for t in cli:FuzzOpen cli:FuzzSealOpen safefile:FuzzSafeFileName; do \
+	for t in message:FuzzOpen message:FuzzSealOpen safefile:FuzzSafeFileName; do \
 		go test -run '^$$' -fuzz "^$${t#*:}$$" -fuzztime $(FUZZTIME) "./internal/$${t%%:*}" || exit 1; \
 	done
 

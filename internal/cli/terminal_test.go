@@ -12,6 +12,7 @@ import (
 	"filippo.io/age"
 
 	"github.com/openchack/cred-share/v2/internal/keyring"
+	"github.com/openchack/cred-share/v2/internal/message"
 )
 
 // runTTY runs the app as if on a terminal: lines come from stdin as typed,
@@ -204,7 +205,7 @@ func TestDamagedIdentityIsReported(t *testing.T) {
 func TestReceiveSaveFileFailureIsReported(t *testing.T) {
 	receiver := t.TempDir()
 	key := publicKey(t, receiver)
-	msg, err := Seal(key, Payload{Type: typeFile, Name: "a.txt", Data: []byte("x")})
+	msg, err := message.Seal(key, message.Payload{Type: message.TypeFile, Name: "a.txt", Data: []byte("x")})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -278,7 +279,7 @@ func sealRaw(t *testing.T, key string, plain []byte) string {
 	if err := w.Close(); err != nil {
 		t.Fatal(err)
 	}
-	return messagePrefix + base64.RawURLEncoding.EncodeToString(buf.Bytes())
+	return message.Prefix + base64.RawURLEncoding.EncodeToString(buf.Bytes())
 }
 
 func TestOpenRejectsPayloadsSealNeverMakes(t *testing.T) {
@@ -291,11 +292,11 @@ func TestOpenRejectsPayloadsSealNeverMakes(t *testing.T) {
 		"not json":                     "message is damaged",
 		`{"type":"zip","data":"eA=="}`: "unknown payload type",
 	} {
-		if _, err := Open(id, sealRaw(t, key, []byte(plain))); err == nil || !strings.Contains(err.Error(), want) {
+		if _, err := message.Open(id, sealRaw(t, key, []byte(plain))); err == nil || !strings.Contains(err.Error(), want) {
 			t.Errorf("%s: err %v, want %q", plain, err, want)
 		}
 	}
-	if _, err := Open(id, messagePrefix+"!!!"); err == nil || !strings.Contains(err.Error(), "bad encoding") {
+	if _, err := message.Open(id, message.Prefix+"!!!"); err == nil || !strings.Contains(err.Error(), "bad encoding") {
 		t.Errorf("bad base64: err %v", err)
 	}
 }

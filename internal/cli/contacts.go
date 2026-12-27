@@ -33,7 +33,7 @@ type contact struct {
 // fingerprint is the contact's keys' fingerprint; for one key, the key's.
 func (c contact) fingerprint() string { return keysFingerprint(c.Keys) }
 
-func keysFingerprint(keys []string) string { return Fingerprint(strings.Join(keys, " ")) }
+func keysFingerprint(keys []string) string { return keyring.Fingerprint(strings.Join(keys, " ")) }
 
 // sameKeys reports whether a and b hold the same keys, in any order.
 func sameKeys(a, b []string) bool {

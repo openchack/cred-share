@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/openchack/cred-share/v2/internal/keyring"
+	"github.com/openchack/cred-share/v2/internal/message"
 )
 
 type result struct {
@@ -115,10 +116,10 @@ func TestSendReceiveTextWithSpaces(t *testing.T) {
 		t.Fatalf("send: %d %s", s.code, s.stderr)
 	}
 	msg := strings.TrimSpace(s.stdout)
-	if !strings.HasPrefix(msg, messagePrefix) {
+	if !strings.HasPrefix(msg, message.Prefix) {
 		t.Fatalf("send stdout should be only the message, got %q", s.stdout)
 	}
-	if strings.Contains(s.stderr, Fingerprint(key)) {
+	if strings.Contains(s.stderr, keyring.Fingerprint(key)) {
 		t.Errorf("send showed the fingerprint without --fingerprint, stderr: %s", s.stderr)
 	}
 
@@ -237,7 +238,7 @@ func TestSendReceiveLargeFile(t *testing.T) {
 func TestReceiveIgnoresPathsInSenderFileName(t *testing.T) {
 	home := t.TempDir()
 	key := publicKey(t, home)
-	msg, err := Seal(key, Payload{Type: typeFile, Name: "../../escape.txt", Data: []byte("x")})
+	msg, err := message.Seal(key, message.Payload{Type: message.TypeFile, Name: "../../escape.txt", Data: []byte("x")})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -339,7 +340,7 @@ func TestFingerprintFlag(t *testing.T) {
 				t.Fatalf("%v: %d %s", a, r.code, r.stderr)
 			}
 			key := strings.TrimSpace(strings.SplitN(r.stdout, "\n", 2)[0])
-			if got := strings.Contains(r.stderr, Fingerprint(key)); got != show {
+			if got := strings.Contains(r.stderr, keyring.Fingerprint(key)); got != show {
 				t.Errorf("%v: fingerprint shown = %v, want %v: %s", a, got, show, r.stderr)
 			}
 		}

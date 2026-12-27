@@ -1,4 +1,4 @@
-package cli
+package message
 
 import (
 	"bytes"
@@ -27,7 +27,7 @@ func TestSealOpenLargePayload(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	msg, err := Seal(id.Recipient().String(), Payload{Type: typeFile, Name: "big.bin", Data: data})
+	msg, err := Seal(id.Recipient().String(), Payload{Type: TypeFile, Name: "big.bin", Data: data})
 	if err != nil {
 		t.Fatalf("Seal: %v", err)
 	}
@@ -35,7 +35,7 @@ func TestSealOpenLargePayload(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Open: %v", err)
 	}
-	if got.Type != typeFile || got.Name != "big.bin" || !bytes.Equal(got.Data, data) {
+	if got.Type != TypeFile || got.Name != "big.bin" || !bytes.Equal(got.Data, data) {
 		t.Fatalf("round trip mismatch: type=%q name=%q len=%d", got.Type, got.Name, len(got.Data))
 	}
 }
@@ -43,7 +43,7 @@ func TestSealOpenLargePayload(t *testing.T) {
 func TestSealOpenTextKeepsWhitespace(t *testing.T) {
 	id := newTestIdentity(t)
 	secret := "hunter2 secret\nsecond line\t "
-	msg, err := Seal(id.Recipient().String(), Payload{Type: typeText, Data: []byte(secret)})
+	msg, err := Seal(id.Recipient().String(), Payload{Type: TypeText, Data: []byte(secret)})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -60,11 +60,11 @@ func TestSealOpenTextKeepsWhitespace(t *testing.T) {
 // client wraps it across lines or adds surrounding spaces.
 func TestMessageIsOneTokenAndSurvivesWrapping(t *testing.T) {
 	id := newTestIdentity(t)
-	msg, err := Seal(id.Recipient().String(), Payload{Type: typeText, Data: []byte("s3cret")})
+	msg, err := Seal(id.Recipient().String(), Payload{Type: TypeText, Data: []byte("s3cret")})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.HasPrefix(msg, messagePrefix) || strings.ContainsAny(msg, " \t\r\n") {
+	if !strings.HasPrefix(msg, Prefix) || strings.ContainsAny(msg, " \t\r\n") {
 		t.Fatalf("message is not a single prefixed token: %q", msg)
 	}
 
@@ -88,7 +88,7 @@ func TestMessageIsOneTokenAndSurvivesWrapping(t *testing.T) {
 }
 
 func TestOpenWithWrongKeyFails(t *testing.T) {
-	msg, err := Seal(newTestIdentity(t).Recipient().String(), Payload{Type: typeText, Data: []byte("x")})
+	msg, err := Seal(newTestIdentity(t).Recipient().String(), Payload{Type: TypeText, Data: []byte("x")})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -99,7 +99,7 @@ func TestOpenWithWrongKeyFails(t *testing.T) {
 
 func TestOpenRejectsTamperedMessage(t *testing.T) {
 	id := newTestIdentity(t)
-	msg, err := Seal(id.Recipient().String(), Payload{Type: typeText, Data: []byte("x")})
+	msg, err := Seal(id.Recipient().String(), Payload{Type: TypeText, Data: []byte("x")})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -123,22 +123,7 @@ func TestOpenLegacyFormatGivesClearError(t *testing.T) {
 }
 
 func TestSealRejectsBadRecipient(t *testing.T) {
-	if _, err := Seal("not-a-key", Payload{Type: typeText, Data: []byte("x")}); err == nil {
+	if _, err := Seal("not-a-key", Payload{Type: TypeText, Data: []byte("x")}); err == nil {
 		t.Fatal("Seal accepted an invalid public key")
-	}
-}
-
-func TestFingerprint(t *testing.T) {
-	a := newTestIdentity(t).Recipient().String()
-	b := newTestIdentity(t).Recipient().String()
-	fa := Fingerprint(a)
-	if fa != Fingerprint(a) {
-		t.Fatal("fingerprint is not deterministic")
-	}
-	if fa == Fingerprint(b) {
-		t.Fatal("different keys share a fingerprint")
-	}
-	if len(fa) != len("xxxx-xxxx-xxxx-xxxx") {
-		t.Fatalf("unexpected fingerprint shape %q", fa)
 	}
 }

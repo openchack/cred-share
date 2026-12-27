@@ -13,6 +13,7 @@ import (
 	"filippo.io/age"
 
 	"github.com/openchack/cred-share/v2/internal/keyring"
+	"github.com/openchack/cred-share/v2/internal/message"
 	"github.com/openchack/cred-share/v2/internal/safefile"
 )
 
@@ -101,19 +102,19 @@ func removeOnceKey(home, path string) error {
 // saved or handed on: it deletes a one-time key that opened the message.
 // Until then the key is kept, so a secret that couldn't be delivered (a
 // file that exists, output that isn't printed) isn't lost with it.
-func (a *app) open(id *keyring.Identity, msg string) (p Payload, used func() error, err error) {
+func (a *app) open(id *keyring.Identity, msg string) (p message.Payload, used func() error, err error) {
 	noop := func() error { return nil }
 	if id != nil {
-		if p, err = Open(id, msg); err == nil || !notForKey(err) {
+		if p, err = message.Open(id, msg); err == nil || !notForKey(err) {
 			return p, noop, err
 		}
 	}
 	keys, expired, kerr := onceKeys(a.home, time.Now())
 	if kerr != nil {
-		return Payload{}, noop, kerr
+		return message.Payload{}, noop, kerr
 	}
 	for _, k := range keys {
-		p, oerr := Open(k.id, msg)
+		p, oerr := message.Open(k.id, msg)
 		if oerr == nil {
 			return p, func() error {
 				if rerr := removeOnceKey(a.home, k.path); rerr != nil {
@@ -124,7 +125,7 @@ func (a *app) open(id *keyring.Identity, msg string) (p Payload, used func() err
 			}, nil
 		}
 		if !notForKey(oerr) {
-			return Payload{}, noop, oerr
+			return message.Payload{}, noop, oerr
 		}
 		err = oerr
 	}
@@ -134,24 +135,24 @@ func (a *app) open(id *keyring.Identity, msg string) (p Payload, used func() err
 		return p, noop, nil
 	}
 	if serr != nil && !notForKey(serr) {
-		return Payload{}, noop, serr
+		return message.Payload{}, noop, serr
 	}
 	err = serr
 	if err == nil {
 		// No key to try: still say if the message itself is damaged.
 		probe, gerr := age.GenerateX25519Identity()
 		if gerr != nil {
-			return Payload{}, noop, gerr
+			return message.Payload{}, noop, gerr
 		}
-		if _, perr := Open(probe, msg); perr != nil && !notForKey(perr) {
-			return Payload{}, noop, perr
+		if _, perr := message.Open(probe, msg); perr != nil && !notForKey(perr) {
+			return message.Payload{}, noop, perr
 		}
 		err = errors.New("cannot decrypt: there's no key here to open it")
 	}
 	if _, serr := os.Stat(filepath.Join(onceDir(a.home), onceUsedFile)); serr == nil || expired > 0 {
-		return Payload{}, noop, fmt.Errorf("%w. If it was sent to a one-time key (receive --once), that key was for one message only: it has been used, or it expired after 7 days", err)
+		return message.Payload{}, noop, fmt.Errorf("%w. If it was sent to a one-time key (receive --once), that key was for one message only: it has been used, or it expired after 7 days", err)
 	}
-	return Payload{}, noop, err
+	return message.Payload{}, noop, err
 }
 
 // notForKey reports whether err means the message was for another key.

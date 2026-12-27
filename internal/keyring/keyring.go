@@ -4,7 +4,9 @@
 package keyring
 
 import (
+	"crypto/sha256"
 	"encoding/base64"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"io"
@@ -219,4 +221,13 @@ func LoadOrGenerate(home string) (id *Identity, created bool, err error) {
 	}
 	id, err = Generate(home, false, false)
 	return id, err == nil, err
+}
+
+// Fingerprint is a short, readable digest of a public key, for the sender
+// and receiver to compare over a second channel (a call, in person) so a
+// swapped key in the chat is caught.
+func Fingerprint(recipient string) string {
+	sum := sha256.Sum256([]byte(strings.TrimSpace(recipient)))
+	h := hex.EncodeToString(sum[:8])
+	return h[0:4] + "-" + h[4:8] + "-" + h[8:12] + "-" + h[12:16]
 }

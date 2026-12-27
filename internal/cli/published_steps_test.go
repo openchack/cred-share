@@ -20,6 +20,7 @@ import (
 	"golang.org/x/crypto/ssh"
 
 	"github.com/openchack/cred-share/v2/internal/keyring"
+	"github.com/openchack/cred-share/v2/internal/message"
 )
 
 // keyHost stands in for GitHub, GitLab and any other server that publishes
@@ -222,7 +223,7 @@ func (w *world) makkuGetsMessage() error {
 	if err := w.ok(); err != nil {
 		return err
 	}
-	if !strings.HasPrefix(w.msg, messagePrefix) {
+	if !strings.HasPrefix(w.msg, message.Prefix) {
 		return fmt.Errorf("no cs1. message: %q", w.last.stdout)
 	}
 	return nil
@@ -319,7 +320,7 @@ func (w *world) warnedChanged() error {
 }
 
 func (w *world) noMessageUnlessConfirmed() error {
-	if w.last.code == 0 || strings.Contains(w.last.stdout, messagePrefix) {
+	if w.last.code == 0 || strings.Contains(w.last.stdout, message.Prefix) {
 		return fmt.Errorf("a message was made without confirming: %q", w.last.stdout)
 	}
 	if !strings.Contains(w.last.stderr, "--accept-new-keys") {

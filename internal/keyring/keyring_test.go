@@ -36,3 +36,27 @@ func TestBrokenKeyFile(t *testing.T) {
 		t.Error("an empty key file parsed")
 	}
 }
+
+func TestFingerprint(t *testing.T) {
+	a := newTestPublicKey(t)
+	b := newTestPublicKey(t)
+	fa := Fingerprint(a)
+	if fa != Fingerprint(a) {
+		t.Fatal("fingerprint is not deterministic")
+	}
+	if fa == Fingerprint(b) {
+		t.Fatal("different keys share a fingerprint")
+	}
+	if len(fa) != len("xxxx-xxxx-xxxx-xxxx") {
+		t.Fatalf("unexpected fingerprint shape %q", fa)
+	}
+}
+
+func newTestPublicKey(t *testing.T) string {
+	t.Helper()
+	id, _, err := NewKey(false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return id.Public
+}

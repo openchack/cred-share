@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/openchack/cred-share/v2/internal/keyring"
+	"github.com/openchack/cred-share/v2/internal/message"
 	"github.com/openchack/cred-share/v2/internal/safefile"
 )
 
@@ -180,7 +181,7 @@ func (a *app) keygen(args []string) int {
 	key := id.Public
 	fmt.Fprintf(a.errOut, "Key pair generated in %s\n", keyring.Dir(a.home))
 	if *showFP {
-		fmt.Fprintf(a.errOut, "Fingerprint: %s\n", Fingerprint(key))
+		fmt.Fprintf(a.errOut, "Fingerprint: %s\n", keyring.Fingerprint(key))
 	}
 	return a.emitLine(key)
 }
@@ -271,9 +272,9 @@ func (a *app) received(id *keyring.Identity, msg, output string, printIt bool) i
 }
 
 // deliver prints or saves what a message held.
-func (a *app) deliver(p Payload, output string, printIt bool) int {
+func (a *app) deliver(p message.Payload, output string, printIt bool) int {
 	switch p.Type {
-	case typeText:
+	case message.TypeText:
 		if output != "" {
 			return a.saveText(p.Data, output)
 		}
@@ -334,7 +335,7 @@ func (a *app) receiveOnce(rest []string, pq, showFP bool) int {
 // left out, to keep the output short.
 func (a *app) fingerprint(show bool, key string) {
 	if show {
-		fmt.Fprintf(a.errOut, "Fingerprint: %s  (compare it with the sender's on a call, if it matters)\n", Fingerprint(key))
+		fmt.Fprintf(a.errOut, "Fingerprint: %s  (compare it with the sender's on a call, if it matters)\n", keyring.Fingerprint(key))
 	}
 }
 
@@ -349,7 +350,7 @@ func (a *app) saveText(data []byte, dest string) int {
 	return 0
 }
 
-func (a *app) saveFile(p Payload, dest string) int {
+func (a *app) saveFile(p message.Payload, dest string) int {
 	if dest == "" {
 		dest = safefile.Name(p.Name)
 		if a.tty {
@@ -391,7 +392,7 @@ func (a *app) send(args []string) int {
 		if tmpl, ok = findTemplate(*tmplName); !ok {
 			return a.fail("unknown template %q. There are: %s", *tmplName, templateNames())
 		}
-		if *file != "" || *kind == typeFile {
+		if *file != "" || *kind == message.TypeFile {
 			return a.fail("-template sends text fields; it can't be used with -file or -type file")
 		}
 	}
@@ -403,10 +404,10 @@ func (a *app) send(args []string) int {
 
 	switch {
 	case *kind == "" && *file != "":
-		*kind = typeFile
+		*kind = message.TypeFile
 	case *kind == "":
-		*kind = typeText
-	case *kind != typeText && *kind != typeFile:
+		*kind = message.TypeText
+	case *kind != message.TypeText && *kind != message.TypeFile:
 		return a.fail("-type must be text or file, not %q", *kind)
 	}
 
@@ -452,8 +453,8 @@ func (a *app) send(args []string) int {
 		}
 	}
 
-	p := Payload{Type: *kind}
-	if *kind == typeFile {
+	p := message.Payload{Type: *kind}
+	if *kind == message.TypeFile {
 		path := *file
 		if path == "" {
 			line, err := a.readLine("File to send: ")
@@ -493,7 +494,7 @@ func (a *app) send(args []string) int {
 		}
 	}
 
-	msg, err := SealTo(rcpt.keys, p)
+	msg, err := message.SealTo(rcpt.keys, p)
 	if err != nil {
 		return a.fail("%v", err)
 	}

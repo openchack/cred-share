@@ -15,6 +15,7 @@ import (
 	"golang.org/x/crypto/ssh"
 
 	"github.com/openchack/cred-share/v2/internal/keyring"
+	"github.com/openchack/cred-share/v2/internal/message"
 )
 
 // sshHome makes a home with an ed25519 SSH key, published as thakku's keys
@@ -168,7 +169,7 @@ func TestChangedKeysAtATerminal(t *testing.T) {
 		t.Fatalf("answered no: %+v", r)
 	}
 	r = cliRun{home: sender, stdin: "y\n", host: h, tty: true, hidden: []string{"secret"}}.run(t, "send", "-to", "gh:thakku")
-	if r.code != 0 || !strings.HasPrefix(r.stdout, messagePrefix) {
+	if r.code != 0 || !strings.HasPrefix(r.stdout, message.Prefix) {
 		t.Fatalf("answered yes: %+v", r)
 	}
 	// Accepted, the new keys are remembered.
@@ -305,7 +306,7 @@ func TestMCPSendToPublishedKeys(t *testing.T) {
 	}
 	req := `{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"send","arguments":{"to":"gh:thakku","path":` + jsonString(path) + `,"as_text":true}}}` + "\n"
 	r := cliRun{home: sender, stdin: req, host: h}.run(t, "mcp")
-	i := strings.Index(r.stdout, messagePrefix)
+	i := strings.Index(r.stdout, message.Prefix)
 	if r.code != 0 || i < 0 {
 		t.Fatalf("%+v", r)
 	}

@@ -14,6 +14,7 @@ import (
 	"github.com/cucumber/godog"
 
 	"github.com/openchack/cred-share/v2/internal/keyring"
+	"github.com/openchack/cred-share/v2/internal/message"
 )
 
 // person is one side of the exchange, on their own "computer": a home
@@ -208,7 +209,7 @@ func (w *world) sendFile(name string) error {
 // messageNamesFile builds the message a sender who doesn't use cred-share
 // could make, with any file name in it.
 func (w *world) messageNamesFile(name string) error {
-	msg, err := Seal(w.key, Payload{Type: typeFile, Name: name, Data: []byte("x")})
+	msg, err := message.Seal(w.key, message.Payload{Type: message.TypeFile, Name: name, Data: []byte("x")})
 	if err != nil {
 		return err
 	}
@@ -340,11 +341,11 @@ func (w *world) senderSeesContact(name string) error {
 		return err
 	}
 	for _, line := range strings.Split(w.last.stdout, "\n") {
-		if strings.Contains(line, name) && strings.Contains(line, Fingerprint(w.key)) {
+		if strings.Contains(line, name) && strings.Contains(line, keyring.Fingerprint(w.key)) {
 			return nil
 		}
 	}
-	return fmt.Errorf("no line lists %q with fingerprint %s: %q", name, Fingerprint(w.key), w.last.stdout)
+	return fmt.Errorf("no line lists %q with fingerprint %s: %q", name, keyring.Fingerprint(w.key), w.last.stdout)
 }
 
 func (w *world) contactsOwnerOnly() error {
@@ -366,7 +367,7 @@ func (w *world) chatWraps(n int) error {
 }
 
 func (w *world) oneCharChanged() error {
-	i := len(messagePrefix) + (len(w.msg)-len(messagePrefix))/2
+	i := len(message.Prefix) + (len(w.msg)-len(message.Prefix))/2
 	c := byte('A')
 	if w.msg[i] == 'A' {
 		c = 'B'
