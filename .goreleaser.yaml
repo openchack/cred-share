@@ -10,7 +10,7 @@ builds:
     goos: [linux, darwin, windows]
     goarch: [amd64, arm64]
     ldflags:
-      - -s -w -X main.version={{ .Version }}
+      - -s -w -X github.com/openchack/cred-share/v2/internal/cli.version={{ .Version }}
 
 archives:
   - id: cred-share

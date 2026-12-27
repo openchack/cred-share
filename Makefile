@@ -42,7 +42,7 @@ FUZZTIME ?= 30s
 .PHONY: fuzz
 fuzz:
 	for f in FuzzOpen FuzzSealOpen FuzzSafeFileName; do \
-		go test -run '^$$' -fuzz "^$$f$$" -fuzztime $(FUZZTIME) . || exit 1; \
+		go test -run '^$$' -fuzz "^$$f$$" -fuzztime $(FUZZTIME) ./internal/cli || exit 1; \
 	done
 
 # Everything CI checks, in one command.
