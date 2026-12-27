@@ -12,6 +12,8 @@ import (
 	"strings"
 
 	"github.com/cucumber/godog"
+
+	"github.com/openchack/cred-share/v2/internal/keyring"
 )
 
 // person is one side of the exchange, on their own "computer": a home
@@ -165,7 +167,7 @@ func ownerOnly(path string) error {
 	return nil
 }
 
-func (w *world) privateKeyOwnerOnly() error { return ownerOnly(identityPath(w.receiver.home)) }
+func (w *world) privateKeyOwnerOnly() error { return ownerOnly(keyring.IdentityPath(w.receiver.home)) }
 
 func (w *world) keysSame() error {
 	if len(w.keys) != 2 || w.keys[0] != w.keys[1] {
@@ -346,7 +348,7 @@ func (w *world) senderSeesContact(name string) error {
 }
 
 func (w *world) contactsOwnerOnly() error {
-	return ownerOnly(filepath.Join(w.sender.home, credShareDir, "contacts"))
+	return ownerOnly(filepath.Join(w.sender.home, keyring.DirName, "contacts"))
 }
 
 // --- in the chat -----------------------------------------------------------

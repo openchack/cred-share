@@ -19,6 +19,8 @@ import (
 	"time"
 
 	"github.com/cucumber/godog"
+
+	"github.com/openchack/cred-share/v2/internal/keyring"
 )
 
 // releases is a stand-in for GitHub's releases, for the update scenarios:
@@ -133,7 +135,7 @@ func (w *world) latestRelease(v string) error {
 }
 
 func (w *world) lastCheck(ago time.Duration) error {
-	if err := os.MkdirAll(keyDir(w.inst.p.home), 0o700); err != nil {
+	if err := os.MkdirAll(keyring.Dir(w.inst.p.home), 0o700); err != nil {
 		return err
 	}
 	return os.WriteFile(checkFile(w.inst.p.home), []byte(w.inst.now.Add(-ago).Format(time.RFC3339)), 0o600)

@@ -13,6 +13,8 @@ import (
 	"unicode"
 
 	"filippo.io/age"
+
+	"github.com/openchack/cred-share/v2/internal/keyring"
 )
 
 const (
@@ -50,7 +52,7 @@ func Seal(recipient string, p Payload) (string, error) {
 func SealTo(recipients []string, p Payload) (string, error) {
 	rs := make([]age.Recipient, 0, len(recipients))
 	for _, k := range recipients {
-		r, _, err := parseRecipient(k)
+		r, _, err := keyring.ParseRecipient(k)
 		if err != nil {
 			return "", fmt.Errorf("invalid public key: %w", err)
 		}

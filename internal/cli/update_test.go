@@ -14,6 +14,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/openchack/cred-share/v2/internal/keyring"
 )
 
 func TestRunningVersion(t *testing.T) {
@@ -109,7 +111,7 @@ func TestDueReadsTheLastCheck(t *testing.T) {
 	if !u.due(home) {
 		t.Error("never checked: not due")
 	}
-	if err := os.MkdirAll(keyDir(home), 0o700); err != nil {
+	if err := os.MkdirAll(keyring.Dir(home), 0o700); err != nil {
 		t.Fatal(err)
 	}
 	for saved, want := range map[string]bool{

@@ -8,6 +8,8 @@ import (
 	"runtime"
 	"strings"
 	"testing"
+
+	"github.com/openchack/cred-share/v2/internal/keyring"
 )
 
 type result struct {
@@ -89,8 +91,8 @@ func TestKeyFilesArePrivate(t *testing.T) {
 	}
 	home := t.TempDir()
 	publicKey(t, home) // generates on first use
-	dir := filepath.Join(home, credShareDir)
-	for path, want := range map[string]os.FileMode{dir: 0o700, filepath.Join(dir, identityFile): 0o600} {
+	dir := filepath.Join(home, keyring.DirName)
+	for path, want := range map[string]os.FileMode{dir: 0o700, filepath.Join(dir, keyring.IdentityFile): 0o600} {
 		info, err := os.Stat(path)
 		if err != nil {
 			t.Fatal(err)

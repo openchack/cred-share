@@ -7,6 +7,8 @@ import (
 	"strings"
 
 	"github.com/cucumber/godog"
+
+	"github.com/openchack/cred-share/v2/internal/keyring"
 )
 
 // mcpResponse is one JSON-RPC response from cred-share mcp.
@@ -119,7 +121,7 @@ func (w *world) resultHoldsKey() error {
 	if err != nil {
 		return err
 	}
-	id, err := loadIdentity(w.receiver.home)
+	id, err := keyring.Load(w.receiver.home)
 	if err != nil {
 		return err
 	}
@@ -138,7 +140,7 @@ func (w *world) resultHoldsOtherKey() error {
 	if !strings.Contains(text, "age1") {
 		return fmt.Errorf("no public key: %s", text)
 	}
-	if id, err := loadIdentity(w.receiver.home); err == nil && strings.Contains(text, id.Public) {
+	if id, err := keyring.Load(w.receiver.home); err == nil && strings.Contains(text, id.Public) {
 		return fmt.Errorf("the one-time key is the everyday key")
 	}
 	return nil

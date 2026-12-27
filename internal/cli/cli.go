@@ -14,6 +14,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/openchack/cred-share/v2/internal/keyring"
 	"github.com/openchack/cred-share/v2/internal/safefile"
 )
 
@@ -169,15 +170,15 @@ func (a *app) keygen(args []string) int {
 		return code
 	}
 
-	id, err := generateIdentity(a.home, force, *pq)
-	if errors.Is(err, errKeyExists) {
-		return a.fail("a key pair already exists in %s. Use --force to replace it; messages sent to the old key can then no longer be read.", keyDir(a.home))
+	id, err := keyring.Generate(a.home, force, *pq)
+	if errors.Is(err, keyring.ErrExists) {
+		return a.fail("a key pair already exists in %s. Use --force to replace it; messages sent to the old key can then no longer be read.", keyring.Dir(a.home))
 	}
 	if err != nil {
 		return a.fail("generating key pair: %v", err)
 	}
 	key := id.Public
-	fmt.Fprintf(a.errOut, "Key pair generated in %s\n", keyDir(a.home))
+	fmt.Fprintf(a.errOut, "Key pair generated in %s\n", keyring.Dir(a.home))
 	if *showFP {
 		fmt.Fprintf(a.errOut, "Fingerprint: %s\n", Fingerprint(key))
 	}
@@ -201,12 +202,12 @@ func (a *app) receive(args []string) int {
 		return a.fail("--pq is for a one-time key, with --once. For a post-quantum everyday key, run: cred-share keygen --pq --force")
 	}
 
-	id, created, err := loadOrGenerateIdentity(a.home)
+	id, created, err := keyring.LoadOrGenerate(a.home)
 	if err != nil {
 		return a.fail("%v", err)
 	}
 	if created {
-		fmt.Fprintf(a.errOut, "No key pair found; generated one in %s\n", keyDir(a.home))
+		fmt.Fprintf(a.errOut, "No key pair found; generated one in %s\n", keyring.Dir(a.home))
 	}
 
 	// Whitespace inside a message is ignored, so a message split across
@@ -255,7 +256,7 @@ func (a *app) receive(args []string) int {
 }
 
 // received opens msg and prints or saves what's in it.
-func (a *app) received(id *identity, msg, output string, printIt bool) int {
+func (a *app) received(id *keyring.Identity, msg, output string, printIt bool) int {
 	p, used, err := a.open(id, msg)
 	if err != nil {
 		return a.fail("%v", err)
@@ -418,7 +419,7 @@ func (a *app) send(args []string) int {
 		key = strings.TrimSpace(line)
 		// A post-quantum key is long, and a chat may have wrapped it
 		// across lines: read on until it's whole.
-		for strings.HasPrefix(key, "age1pq1") && len(key) < pqKeyLen {
+		for strings.HasPrefix(key, "age1pq1") && len(key) < keyring.PQKeyLen {
 			more, err := a.readLine("")
 			if strings.TrimSpace(more) == "" || (err != nil && !errors.Is(err, io.EOF)) {
 				break

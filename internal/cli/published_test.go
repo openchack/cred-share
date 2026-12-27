@@ -13,6 +13,8 @@ import (
 	"testing"
 
 	"golang.org/x/crypto/ssh"
+
+	"github.com/openchack/cred-share/v2/internal/keyring"
 )
 
 // sshHome makes a home with an ed25519 SSH key, published as thakku's keys
@@ -198,7 +200,7 @@ func TestOldAndNewContactLines(t *testing.T) {
 		t.Fatal(err)
 	}
 	ssh1 := sshKeyArg(ed)
-	if err := os.MkdirAll(keyDir(home), 0o700); err != nil {
+	if err := os.MkdirAll(keyring.Dir(home), 0o700); err != nil {
 		t.Fatal(err)
 	}
 	text := "# cred-share saved contacts\nmakku " + key + "\nthakku " + ssh1 + " " + ssh1 + "\n"

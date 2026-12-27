@@ -9,6 +9,8 @@ import (
 	"filippo.io/age"
 	"filippo.io/age/agessh"
 	"golang.org/x/crypto/ssh"
+
+	"github.com/openchack/cred-share/v2/internal/keyring"
 )
 
 // The receiver's SSH keys, for messages sent to the keys they publish on
@@ -44,7 +46,7 @@ func (a *app) sshKeys() []sshKey {
 		}
 		pub := missing.PublicKey
 		if pub == nil {
-			if pub, err = readPublicKey(path + ".pub"); err != nil {
+			if pub, err = keyring.ReadSSHPublicKey(path + ".pub"); err != nil {
 				continue
 			}
 		}
@@ -71,15 +73,6 @@ func (a *app) sshKeys() []sshKey {
 		}
 	}
 	return keys
-}
-
-func readPublicKey(path string) (ssh.PublicKey, error) {
-	data, err := os.ReadFile(path) // #nosec G304 -- the receiver's own SSH public key
-	if err != nil {
-		return nil, err
-	}
-	pk, _, _, _, err := ssh.ParseAuthorizedKey(data)
-	return pk, err
 }
 
 // openWithSSH tries the receiver's SSH keys on msg. It returns err, the

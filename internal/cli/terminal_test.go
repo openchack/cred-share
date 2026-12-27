@@ -10,6 +10,8 @@ import (
 	"testing"
 
 	"filippo.io/age"
+
+	"github.com/openchack/cred-share/v2/internal/keyring"
 )
 
 // runTTY runs the app as if on a terminal: lines come from stdin as typed,
@@ -171,7 +173,7 @@ func TestVersionAndHelpAliases(t *testing.T) {
 func TestUnusableKeyDirectory(t *testing.T) {
 	home := t.TempDir()
 	// A file where the key directory should be.
-	if err := os.WriteFile(keyDir(home), []byte("x"), 0o600); err != nil {
+	if err := os.WriteFile(keyring.Dir(home), []byte("x"), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	for _, args := range [][]string{{"receive"}, {"keygen"}} {
@@ -186,14 +188,14 @@ func TestUnusableKeyDirectory(t *testing.T) {
 
 func TestDamagedIdentityIsReported(t *testing.T) {
 	home := t.TempDir()
-	if err := os.MkdirAll(keyDir(home), 0o700); err != nil {
+	if err := os.MkdirAll(keyring.Dir(home), 0o700); err != nil {
 		t.Fatal(err)
 	}
 	for _, content := range []string{"not a key\n", "# only a comment\n"} {
-		if err := os.WriteFile(identityPath(home), []byte(content), 0o600); err != nil {
+		if err := os.WriteFile(keyring.IdentityPath(home), []byte(content), 0o600); err != nil {
 			t.Fatal(err)
 		}
-		if r := runCLI(t, home, "", "receive"); r.code != 1 || !strings.Contains(r.stderr, identityPath(home)) {
+		if r := runCLI(t, home, "", "receive"); r.code != 1 || !strings.Contains(r.stderr, keyring.IdentityPath(home)) {
 			t.Errorf("identity %q: code %d, stderr %q", content, r.code, r.stderr)
 		}
 	}

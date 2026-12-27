@@ -4,6 +4,8 @@ import (
 	"os"
 	"strings"
 	"testing"
+
+	"github.com/openchack/cred-share/v2/internal/keyring"
 )
 
 func TestContactsListsNothingWhenNoneSaved(t *testing.T) {
@@ -25,7 +27,7 @@ func TestContactsRemoveUnknownAndBadUsage(t *testing.T) {
 
 func TestDamagedContactsFileIsReported(t *testing.T) {
 	home := t.TempDir()
-	if err := os.MkdirAll(keyDir(home), 0o700); err != nil {
+	if err := os.MkdirAll(keyring.Dir(home), 0o700); err != nil {
 		t.Fatal(err)
 	}
 	if err := os.WriteFile(contactsPath(home), []byte("# comment\n\nthakku\n"), 0o600); err != nil {

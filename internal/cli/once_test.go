@@ -5,6 +5,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/openchack/cred-share/v2/internal/keyring"
 )
 
 // At a terminal, receive --once waits for the message to the new key.
@@ -28,7 +30,7 @@ func TestReceiveOnceAtATerminal(t *testing.T) {
 	if len(left) != 1 {
 		t.Errorf("one-time keys left: %v", left)
 	}
-	if _, err := os.Stat(identityPath(home)); err == nil {
+	if _, err := os.Stat(keyring.IdentityPath(home)); err == nil {
 		t.Error("--once made an everyday key")
 	}
 	fi, err := os.Stat(left[0])

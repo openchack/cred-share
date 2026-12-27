@@ -8,6 +8,8 @@ import (
 	"strings"
 
 	"github.com/cucumber/godog"
+
+	"github.com/openchack/cred-share/v2/internal/keyring"
 )
 
 // cfg is the config file a scenario writes: only what it sets.
@@ -39,7 +41,7 @@ func (w *world) writeConfigText(text string) error {
 	if err := w.people(); err != nil {
 		return err
 	}
-	if err := os.MkdirAll(keyDir(w.sender.home), 0o700); err != nil {
+	if err := os.MkdirAll(keyring.Dir(w.sender.home), 0o700); err != nil {
 		return err
 	}
 	return os.WriteFile(configPath(w.sender.home), []byte(text), 0o600)
