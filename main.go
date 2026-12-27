@@ -4,6 +4,7 @@ package main
 
 import (
 	"fmt"
+	"io"
 	"os"
 
 	"golang.org/x/term"
@@ -12,24 +13,28 @@ import (
 // version is set at build time by the release (-X main.version=...).
 var version = "dev"
 
-func main() {
+func main() { os.Exit(runMain(os.Args[1:], os.Stdin, os.Stdout, os.Stderr)) }
+
+// runMain wires the app to the process: the user's home directory, and
+// stdin, which is read as a terminal when it is one.
+func runMain(args []string, stdin *os.File, stdout, stderr io.Writer) int {
 	home, err := os.UserHomeDir()
 	if err != nil {
-		fmt.Fprintf(os.Stderr, "Error: finding home directory: %v\n", err)
-		os.Exit(1)
+		fmt.Fprintf(stderr, "Error: finding home directory: %v\n", err)
+		return 1
 	}
-	fd := int(os.Stdin.Fd()) // #nosec G115 -- a file descriptor fits in an int
+	fd := int(stdin.Fd()) // #nosec G115 -- a file descriptor fits in an int
 	a := &app{
 		home:   home,
-		in:     os.Stdin,
-		out:    os.Stdout,
-		errOut: os.Stderr,
+		in:     stdin,
+		out:    stdout,
+		errOut: stderr,
 		tty:    term.IsTerminal(fd),
 		readHidden: func() ([]byte, error) {
 			b, err := term.ReadPassword(fd)
-			fmt.Fprintln(os.Stderr)
+			fmt.Fprintln(stderr)
 			return b, err
 		},
 	}
-	os.Exit(a.run(os.Args[1:]))
+	return a.run(args)
 }
