@@ -41,8 +41,9 @@ With [Homebrew](https://brew.sh) on macOS or Linux:
 brew install openchack/tap/cred-share
 ```
 
-Installed from the old `openchack/cred-share` tap? `brew update` moves you to
-this one. Already on 1.x? Run `brew upgrade cred-share`. Version 2 can't read 1.x keys
+Installed from the old `openchack/cred-share` tap? It's gone; switch with
+`brew untap openchack/cred-share`, then the install command above. Already on
+1.x? Run `brew upgrade cred-share`. Version 2 can't read 1.x keys
 or messages, so both of you need it.
 
 With Go:

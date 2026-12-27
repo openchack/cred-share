@@ -46,9 +46,7 @@ release:
 # install on Linux too. It uses the darwin and linux archives above; the
 # windows zips don't apply. The binaries aren't notarized, so on macOS the
 # post-install step clears the quarantine flag Gatekeeper would otherwise
-# block them with. The old tap, openchack/homebrew-cred-share, has a
-# tap_migrations.json that moves users of its formula to this cask on
-# `brew update`.
+# block them with.
 #
 # Pushing to another repo needs its own token: GITHUB_TOKEN only reaches
 # this one. release.yml passes HOMEBREW_TAP_GITHUB_TOKEN in.
