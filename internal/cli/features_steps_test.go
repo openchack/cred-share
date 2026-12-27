@@ -57,6 +57,9 @@ type world struct {
 	host   *keyHost // GitHub, GitLab and other servers of SSH keys
 	sshPub string   // the receiver's SSH public key, as published
 	cfg    cfg      // the sender's config file, as a scenario sets it
+
+	upd   *updater         // an update check, for scenarios that need one due
+	check *completionCheck // counts that check's requests
 }
 
 var fingerprintRE = regexp.MustCompile(`Fingerprint: ([0-9a-f]{4}(?:-[0-9a-f]{4}){3})`)
@@ -81,6 +84,7 @@ func (w *world) run(p *person, stdin string, args ...string) stepResult {
 	}
 	a.outToProgram = p.piped
 	a.keysClient = w.host.client()
+	a.upd = w.upd
 	if p.passphrase != "" {
 		a.tty = true
 		a.readHidden = func() ([]byte, error) {
@@ -623,4 +627,5 @@ func InitializeScenario(sc *godog.ScenarioContext) {
 	initRunSteps(sc, w)
 	initOnceSteps(sc, w)
 	initPublishedKeySteps(sc, w)
+	initCompletionSteps(sc, w)
 }

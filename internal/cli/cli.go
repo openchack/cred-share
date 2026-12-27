@@ -92,7 +92,7 @@ func (a *app) fail(format string, args ...any) int {
 // for more than a moment, nor failing it.
 func (a *app) run(args []string) int {
 	var notice chan string
-	if len(args) > 0 && args[0] != "update" && a.upd.due(a.home) {
+	if len(args) > 0 && !noUpdateCheck[args[0]] && a.upd.due(a.home) {
 		notice = make(chan string, 1)
 		go func() { notice <- a.upd.check(a.home) }()
 	}
@@ -108,6 +108,10 @@ func (a *app) run(args []string) int {
 	}
 	return code
 }
+
+// noUpdateCheck are the commands that never look for a new release: update
+// itself, and completion, which runs on every Tab press.
+var noUpdateCheck = map[string]bool{"update": true, completeCommand: true, "completion": true}
 
 func (a *app) dispatch(args []string) int {
 	if len(args) == 0 {
@@ -138,6 +142,10 @@ func (a *app) dispatch(args []string) int {
 		return a.mcp(args[1:])
 	case "update":
 		return a.update(args[1:])
+	case "completion":
+		return a.completion(args[1:])
+	case completeCommand:
+		return a.complete(args[1:])
 	default:
 		fmt.Fprintf(a.errOut, "Unknown command: %s\n\n", args[0])
 		a.helpTo(a.errOut)
@@ -592,6 +600,9 @@ COMMANDS:
               never return a secret.
     update    Update to the latest release: downloaded builds are replaced,
               after checking them; other installs are told the command.
+    completion bash|zsh|fish
+              Print a script that completes commands, flags, saved
+              contacts and templates on Tab (cred-share completion --help).
     version   Print the version.
     help      Show this help.
 
