@@ -11,6 +11,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/openchack/cred-share/v2/internal/contact"
 	"github.com/openchack/cred-share/v2/internal/keyring"
 	"github.com/openchack/cred-share/v2/internal/safefile"
 )
@@ -139,7 +140,7 @@ func parseConfig(text, name string) (*config, error) {
 			}
 			c.stores[key] = value
 		default: // aliases
-			if err := validContactName(key); err != nil {
+			if err := contact.ValidName(key); err != nil {
 				return nil, bad("alias: %v", err)
 			}
 			if strings.TrimSpace(value) == "" {

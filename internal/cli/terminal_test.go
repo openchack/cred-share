@@ -11,6 +11,7 @@ import (
 
 	"filippo.io/age"
 
+	"github.com/openchack/cred-share/v2/internal/contact"
 	"github.com/openchack/cred-share/v2/internal/keyring"
 	"github.com/openchack/cred-share/v2/internal/message"
 )
@@ -182,8 +183,8 @@ func TestUnusableKeyDirectory(t *testing.T) {
 			t.Errorf("%v: code %d, stderr %q", args, r.code, r.stderr)
 		}
 	}
-	if err := saveContacts(home, []contact{{Name: "a", Keys: []string{"age1x"}}}); err == nil {
-		t.Error("saveContacts into a file should fail")
+	if err := contact.Save(home, []contact.Contact{{Name: "a", Keys: []string{"age1x"}}}); err == nil {
+		t.Error("contact.Save into a file should fail")
 	}
 }
 

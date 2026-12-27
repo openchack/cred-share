@@ -19,6 +19,7 @@ import (
 	"github.com/cucumber/godog"
 	"golang.org/x/crypto/ssh"
 
+	"github.com/openchack/cred-share/v2/internal/contact"
 	"github.com/openchack/cred-share/v2/internal/keyring"
 	"github.com/openchack/cred-share/v2/internal/message"
 )
@@ -274,11 +275,11 @@ func (w *world) savedAsContact(name string) error {
 	if err := w.ok(); err != nil {
 		return err
 	}
-	cs, err := loadContacts(w.sender.home)
+	cs, err := contact.Load(w.sender.home)
 	if err != nil {
 		return err
 	}
-	c, ok := findContact(cs, name)
+	c, ok := contact.Find(cs, name)
 	if !ok {
 		return fmt.Errorf("no contact %q: %v", name, cs)
 	}

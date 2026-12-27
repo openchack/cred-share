@@ -231,3 +231,31 @@ func Fingerprint(recipient string) string {
 	h := hex.EncodeToString(sum[:8])
 	return h[0:4] + "-" + h[4:8] + "-" + h[8:12] + "-" + h[12:16]
 }
+
+// ReplaceFile replaces a file in ~/.cred-share, readable only by the
+// user. It writes a sibling and renames it over the old file, so a failure
+// part way never loses what was there.
+func ReplaceFile(home, name, text string) error {
+	dir := Dir(home)
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		return err
+	}
+	tmp, err := os.CreateTemp(dir, name+".tmp*")
+	if err != nil {
+		return err
+	}
+	// Cleans up after a failure; after the rename there is nothing left to remove.
+	defer func() { _ = os.Remove(tmp.Name()) }()
+	if err := tmp.Chmod(0o600); err != nil {
+		_ = tmp.Close()
+		return err
+	}
+	if _, err := tmp.WriteString(text); err != nil {
+		_ = tmp.Close()
+		return err
+	}
+	if err := tmp.Close(); err != nil {
+		return err
+	}
+	return os.Rename(tmp.Name(), filepath.Join(dir, name))
+}
