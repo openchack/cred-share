@@ -325,9 +325,12 @@ _cred_share() {
 complete -o default -F _cred_share cred-share
 `
 
+// zshCompletion's function is named after the file packages install it as,
+// _cred-share: autoloaded from fpath, the file's body runs as that
+// function, so the first Tab completes rather than only registering.
 const zshCompletion = `#compdef cred-share
 # zsh completion for cred-share. Load it with: source <(cred-share completion zsh)
-_cred_share() {
+_cred-share() {
     local -a lines candidates
     local directive line
     lines=("${(@f)$(cred-share __complete "${(@)words[2,CURRENT]}" 2>/dev/null)}")
@@ -342,10 +345,10 @@ _cred_share() {
         ;;
     esac
 }
-if [[ $funcstack[1] == _cred_share ]]; then
-    _cred_share "$@"
+if [[ $funcstack[1] == _cred-share ]]; then
+    _cred-share "$@"
 else
-    compdef _cred_share cred-share
+    compdef _cred-share cred-share
 fi
 `
 
