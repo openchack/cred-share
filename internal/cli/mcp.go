@@ -12,6 +12,7 @@ import (
 	"strings"
 
 	"github.com/openchack/cred-share/v2/internal/keyring"
+	"github.com/openchack/cred-share/v2/internal/message"
 	"github.com/openchack/cred-share/v2/internal/safefile"
 )
 
@@ -222,7 +223,7 @@ func (a *app) mcpPublicKey(oneTime, pq bool) (string, map[string]any, error) {
 		return "", nil, err
 	}
 	key := id.Public
-	fp := Fingerprint(key)
+	fp := keyring.Fingerprint(key)
 	text := fmt.Sprintf("%s:\n%s\nFingerprint: %s. Give the key to the sender.", kind, key, fp)
 	return text, map[string]any{"public_key": key, "fingerprint": fp, "one_time": oneTime}, nil
 }
@@ -240,7 +241,7 @@ func (a *app) mcpReceive(msg, path string) (string, map[string]any, error) {
 		return "", nil, err
 	}
 	if path == "" {
-		if p.Type != typeFile {
+		if p.Type != message.TypeFile {
 			return "", nil, errors.New("path is required for a text secret: say where to save it")
 		}
 		path = safefile.Name(p.Name)
@@ -256,7 +257,7 @@ func (a *app) mcpReceive(msg, path string) (string, map[string]any, error) {
 	}
 	abs, _ := filepath.Abs(path)
 	what := "text secret"
-	if p.Type == typeFile {
+	if p.Type == message.TypeFile {
 		what = fmt.Sprintf("file %q", p.Name)
 	}
 	text := fmt.Sprintf("Saved the %s to %s (%d bytes, readable only by the user). Pass the path to what needs it; don't print the file.", what, path, len(p.Data))
@@ -272,11 +273,11 @@ func (a *app) mcpSend(to, path string, asText bool) (string, map[string]any, err
 	if err != nil {
 		return "", nil, err
 	}
-	p := Payload{Type: typeFile, Name: filepath.Base(path), Data: data}
+	p := message.Payload{Type: message.TypeFile, Name: filepath.Base(path), Data: data}
 	if asText {
-		p = Payload{Type: typeText, Data: data}
+		p = message.Payload{Type: message.TypeText, Data: data}
 	}
-	msg, err := SealTo(rcpt.keys, p)
+	msg, err := message.SealTo(rcpt.keys, p)
 	if err != nil {
 		return "", nil, err
 	}

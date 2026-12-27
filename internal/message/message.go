@@ -1,10 +1,10 @@
-package cli
+// Package message seals a secret or a file into a one-line cred-share
+// message for a receiver's public keys, and opens it again.
+package message
 
 import (
 	"bytes"
-	"crypto/sha256"
 	"encoding/base64"
-	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -18,11 +18,12 @@ import (
 )
 
 const (
-	// messagePrefix marks a cred-share message and its format version.
-	messagePrefix = "cs1."
+	// Prefix marks a cred-share message and its format version.
+	Prefix = "cs1."
 
-	typeText = "text"
-	typeFile = "file"
+	// A Payload's Type: a text secret, or a file.
+	TypeText = "text"
+	TypeFile = "file"
 )
 
 // ErrLegacyFormat is returned for messages made by the RSA-based releases
@@ -74,7 +75,7 @@ func SealTo(recipients []string, p Payload) (string, error) {
 	if err := w.Close(); err != nil {
 		return "", err
 	}
-	return messagePrefix + base64.RawURLEncoding.EncodeToString(buf.Bytes()), nil
+	return Prefix + base64.RawURLEncoding.EncodeToString(buf.Bytes()), nil
 }
 
 // Open decrypts a message made by Seal. Whitespace anywhere in msg is
@@ -90,9 +91,9 @@ func Open(id age.Identity, msg string) (Payload, error) {
 	if strings.HasPrefix(msg, "t:") {
 		return Payload{}, ErrLegacyFormat
 	}
-	encoded, ok := strings.CutPrefix(msg, messagePrefix)
+	encoded, ok := strings.CutPrefix(msg, Prefix)
 	if !ok {
-		return Payload{}, fmt.Errorf("not a cred-share message (expected it to start with %q)", messagePrefix)
+		return Payload{}, fmt.Errorf("not a cred-share message (expected it to start with %q)", Prefix)
 	}
 	ct, err := base64.RawURLEncoding.DecodeString(encoded)
 	if err != nil {
@@ -112,17 +113,8 @@ func Open(id age.Identity, msg string) (Payload, error) {
 	if err := json.Unmarshal(plain, &p); err != nil {
 		return Payload{}, fmt.Errorf("message is damaged: %w", err)
 	}
-	if p.Type != typeText && p.Type != typeFile {
+	if p.Type != TypeText && p.Type != TypeFile {
 		return Payload{}, fmt.Errorf("unknown payload type %q", p.Type)
 	}
 	return p, nil
-}
-
-// Fingerprint is a short, readable digest of a public key, for the sender
-// and receiver to compare over a second channel (a call, in person) so a
-// swapped key in the chat is caught.
-func Fingerprint(recipient string) string {
-	sum := sha256.Sum256([]byte(strings.TrimSpace(recipient)))
-	h := hex.EncodeToString(sum[:8])
-	return h[0:4] + "-" + h[4:8] + "-" + h[8:12] + "-" + h[12:16]
 }

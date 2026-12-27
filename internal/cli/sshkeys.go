@@ -11,6 +11,7 @@ import (
 	"golang.org/x/crypto/ssh"
 
 	"github.com/openchack/cred-share/v2/internal/keyring"
+	"github.com/openchack/cred-share/v2/internal/message"
 )
 
 // The receiver's SSH keys, for messages sent to the keys they publish on
@@ -77,19 +78,19 @@ func (a *app) sshKeys() []sshKey {
 
 // openWithSSH tries the receiver's SSH keys on msg. It returns err, the
 // error so far, unchanged when none of them is the message's key.
-func (a *app) openWithSSH(msg string, err error) (Payload, bool, error) {
+func (a *app) openWithSSH(msg string, err error) (message.Payload, bool, error) {
 	for _, k := range a.sshKeys() {
-		p, oerr := Open(k.id, msg)
+		p, oerr := message.Open(k.id, msg)
 		if oerr == nil {
 			return p, true, nil
 		}
 		if k.problem != nil && *k.problem != nil {
-			return Payload{}, false, *k.problem
+			return message.Payload{}, false, *k.problem
 		}
 		if !notForKey(oerr) {
-			return Payload{}, false, oerr
+			return message.Payload{}, false, oerr
 		}
 		err = oerr
 	}
-	return Payload{}, false, err
+	return message.Payload{}, false, err
 }

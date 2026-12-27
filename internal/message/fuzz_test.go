@@ -1,4 +1,4 @@
-package cli
+package message
 
 import (
 	"bytes"
@@ -11,7 +11,7 @@ import (
 // Fuzz tests for the inputs that come from someone else: the message a
 // sender pastes. Run one for longer with, say,
 //
-//	go test -run '^$' -fuzz '^FuzzOpen$' -fuzztime 1m ./internal/cli
+//	go test -run '^$' -fuzz '^FuzzOpen$' -fuzztime 1m ./internal/message
 //
 // Plain `go test` runs each against its seed corpus only.
 
@@ -28,7 +28,7 @@ func mustFuzzIdentity(f *testing.F) *age.X25519Identity {
 // is a well-formed payload.
 func FuzzOpen(f *testing.F) {
 	id := mustFuzzIdentity(f)
-	good, err := Seal(id.Recipient().String(), Payload{Type: typeText, Data: []byte("hunter2")})
+	good, err := Seal(id.Recipient().String(), Payload{Type: TypeText, Data: []byte("hunter2")})
 	if err != nil {
 		f.Fatal(err)
 	}
@@ -36,8 +36,8 @@ func FuzzOpen(f *testing.F) {
 		good,
 		good[:len(good)/2],
 		strings.ToUpper(good),
-		messagePrefix,
-		messagePrefix + "!!!",
+		Prefix,
+		Prefix + "!!!",
 		"t:text,d:abc",
 		"",
 		" \n\t",
@@ -51,7 +51,7 @@ func FuzzOpen(f *testing.F) {
 		if err != nil {
 			return
 		}
-		if p.Type != typeText && p.Type != typeFile {
+		if p.Type != TypeText && p.Type != TypeFile {
 			t.Fatalf("Open accepted a payload of type %q", p.Type)
 		}
 	})
@@ -68,9 +68,9 @@ func FuzzSealOpen(f *testing.F) {
 	f.Add(true, "ünïcødé  .txt", []byte{})
 
 	f.Fuzz(func(t *testing.T, isFile bool, name string, data []byte) {
-		in := Payload{Type: typeText, Data: data}
+		in := Payload{Type: TypeText, Data: data}
 		if isFile {
-			in = Payload{Type: typeFile, Name: name, Data: data}
+			in = Payload{Type: TypeFile, Name: name, Data: data}
 		}
 		msg, err := Seal(recipient, in)
 		if err != nil {

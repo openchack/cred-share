@@ -11,6 +11,7 @@ import (
 	"strings"
 
 	"github.com/openchack/cred-share/v2/internal/keyring"
+	"github.com/openchack/cred-share/v2/internal/message"
 	"github.com/openchack/cred-share/v2/internal/safefile"
 )
 
@@ -60,7 +61,7 @@ func (a *app) runCommand(args []string) int {
 
 	value := ""
 	if *env != "" {
-		if p.Type == typeFile {
+		if p.Type == message.TypeFile {
 			return a.fail("the message holds a file (%s); pass it with --file-env %s, which gives the command the path of a temporary copy", safefile.Name(p.Name), name)
 		}
 		value = strings.TrimSuffix(strings.TrimSuffix(string(p.Data), "\n"), "\r")

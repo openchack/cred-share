@@ -126,7 +126,7 @@ func (w *world) resultHoldsKey() error {
 		return err
 	}
 	key := id.Public
-	if !strings.Contains(text, key) || !strings.Contains(text, Fingerprint(key)) {
+	if !strings.Contains(text, key) || !strings.Contains(text, keyring.Fingerprint(key)) {
 		return fmt.Errorf("the result doesn't hold the key %s and its fingerprint: %s", key, text)
 	}
 	return nil
@@ -195,7 +195,7 @@ func (w *world) resultHoldsMessage(prefix string) error {
 	if err != nil {
 		return err
 	}
-	if isErr || !strings.HasPrefix(w.msg, prefix) || !strings.Contains(text, w.msg) || !strings.Contains(text, Fingerprint(w.key)) {
+	if isErr || !strings.HasPrefix(w.msg, prefix) || !strings.Contains(text, w.msg) || !strings.Contains(text, keyring.Fingerprint(w.key)) {
 		return fmt.Errorf("the result doesn't hold the message and fingerprint: %s", text)
 	}
 	return nil
