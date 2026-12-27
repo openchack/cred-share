@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"os"
 	"strings"
 	"testing"
@@ -17,6 +18,9 @@ func TestAgentInstructionsSnippet(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	// A Windows checkout may have CRLF line endings.
+	snippet = bytes.ReplaceAll(snippet, []byte("\r\n"), []byte("\n"))
+	readme = bytes.ReplaceAll(readme, []byte("\r\n"), []byte("\n"))
 	if !strings.Contains(string(readme), "```markdown\n"+string(snippet)+"```") {
 		t.Error("README.md doesn't hold docs/agent-instructions.md as it is")
 	}
