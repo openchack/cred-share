@@ -10,8 +10,6 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
-
-	"filippo.io/age"
 )
 
 // cred-share mcp is an MCP server (JSON-RPC 2.0, one message per line, on
@@ -54,7 +52,10 @@ func str(desc string) map[string]any { return map[string]any{"type": "string", "
 
 var mcpTools = []mcpTool{
 	{"public_key", "Get the user's cred-share public key and its fingerprint, to give to whoever will send a secret. With one_time, a new key that opens a single message and is then deleted.",
-		object(map[string]any{"one_time": map[string]any{"type": "boolean", "description": "make a one-time key"}})},
+		object(map[string]any{
+			"one_time":     map[string]any{"type": "boolean", "description": "make a one-time key"},
+			"post_quantum": map[string]any{"type": "boolean", "description": "with one_time, make the key post-quantum (age1pq1..., 1,959 characters)"},
+		})},
 	{"receive", "Open a cred-share message (cs1....) and save the secret in it to a file readable only by the user. Returns the path, the kind of secret and its size, never the secret.",
 		object(map[string]any{
 			"message": str("the cs1. message from the sender"),
@@ -175,12 +176,16 @@ func (a *app) mcpCall(name string, raw json.RawMessage) (string, map[string]any,
 	switch name {
 	case "public_key":
 		var in struct {
-			OneTime bool `json:"one_time"`
+			OneTime     bool `json:"one_time"`
+			PostQuantum bool `json:"post_quantum"`
 		}
 		if err := dec(&in); err != nil {
 			return "", nil, err
 		}
-		return a.mcpPublicKey(in.OneTime)
+		if in.PostQuantum && !in.OneTime {
+			return "", nil, errors.New("post_quantum is for a one-time key; set one_time too")
+		}
+		return a.mcpPublicKey(in.OneTime, in.PostQuantum)
 	case "receive":
 		var in struct{ Message, Path string }
 		if err := dec(&in); err != nil {
@@ -200,12 +205,12 @@ func (a *app) mcpCall(name string, raw json.RawMessage) (string, map[string]any,
 	return "", nil, fmt.Errorf("%w %q", errUnknownTool, name)
 }
 
-func (a *app) mcpPublicKey(oneTime bool) (string, map[string]any, error) {
-	var id *age.X25519Identity
+func (a *app) mcpPublicKey(oneTime, pq bool) (string, map[string]any, error) {
+	var id *identity
 	var err error
 	kind := "Your public key"
 	if oneTime {
-		id, err = newOnceKey(a.home)
+		id, err = newOnceKey(a.home, pq)
 		kind = "A one-time public key (it opens one message, then is deleted)"
 	} else {
 		id, _, err = loadOrGenerateIdentity(a.home)
@@ -213,7 +218,7 @@ func (a *app) mcpPublicKey(oneTime bool) (string, map[string]any, error) {
 	if err != nil {
 		return "", nil, err
 	}
-	key := id.Recipient().String()
+	key := id.Public
 	fp := Fingerprint(key)
 	text := fmt.Sprintf("%s:\n%s\nFingerprint: %s. Give the key to the sender; the user should confirm the fingerprint with them by phone or in person.", kind, key, fp)
 	return text, map[string]any{"public_key": key, "fingerprint": fp, "one_time": oneTime}, nil
@@ -299,7 +304,7 @@ func resolveRecipient(home, to string) (key, name string, err error) {
 		}
 		name, key = c.Name, c.Key
 	}
-	if _, err := age.ParseX25519Recipient(key); err != nil {
+	if _, key, err = parseRecipient(key); err != nil {
 		return "", "", fmt.Errorf("invalid public key: %w", err)
 	}
 	return key, name, nil

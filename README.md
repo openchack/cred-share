@@ -153,6 +153,23 @@ cred-share receive --once   # a new key for this one message; your everyday key 
 At a terminal it waits for the message. Otherwise, the key is kept until
 `cred-share receive MESSAGE` opens a message to it, for up to 7 days.
 
+**A post-quantum key**
+
+A chat log keeps both your public key and the encrypted message, often for
+years. A large enough quantum computer could one day break today's X25519
+keys and read such a log. If a secret will still matter by then, use a
+post-quantum key (age's hybrid ML-KEM-768 + X25519):
+
+```sh
+cred-share keygen --pq --force     # your everyday key, post-quantum (replaces the current one)
+cred-share receive --once --pq     # or a one-time post-quantum key
+```
+
+The public key is 1,959 characters (`age1pq1…`) instead of 62, which is fine
+for chat and email. If the chat wraps it across lines, cred-share joins it
+back up. The message format is the same, and anyone on cred-share 2.3 or
+later can send to either kind of key.
+
 **Sending to the same person again**
 
 Save the receiver's key the first time, and they won't need to send it again:

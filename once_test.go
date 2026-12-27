@@ -39,7 +39,7 @@ func TestReceiveOnceAtATerminal(t *testing.T) {
 
 func TestOpenWithABrokenOnceKey(t *testing.T) {
 	home := t.TempDir()
-	if _, err := newOnceKey(home); err != nil {
+	if _, err := newOnceKey(home, false); err != nil {
 		t.Fatal(err)
 	}
 	if err := os.WriteFile(filepath.Join(onceDir(home), "bad"+onceKeySuffix), []byte("nonsense"), 0o600); err != nil {

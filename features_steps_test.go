@@ -561,6 +561,7 @@ func InitializeScenario(sc *godog.ScenarioContext) {
 	sc.Step(`^it fails with "([^"]*)"$`, w.failsWith)
 
 	initUpdateSteps(sc, w)
+	initPQSteps(sc, w)
 	initMCPSteps(sc, w)
 	initTemplateSteps(sc, w)
 	initRunSteps(sc, w)

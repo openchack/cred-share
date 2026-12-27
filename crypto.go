@@ -42,7 +42,7 @@ type Payload struct {
 // ChaCha20-Poly1305, so there is no size limit and the ciphertext is
 // authenticated.
 func Seal(recipient string, p Payload) (string, error) {
-	r, err := age.ParseX25519Recipient(strings.TrimSpace(recipient))
+	r, _, err := parseRecipient(recipient)
 	if err != nil {
 		return "", fmt.Errorf("invalid public key: %w", err)
 	}
@@ -67,7 +67,7 @@ func Seal(recipient string, p Payload) (string, error) {
 
 // Open decrypts a message made by Seal. Whitespace anywhere in msg is
 // ignored, so a message a chat client wrapped across lines still opens.
-func Open(id *age.X25519Identity, msg string) (Payload, error) {
+func Open(id age.Identity, msg string) (Payload, error) {
 	msg = strings.Map(func(r rune) rune {
 		if unicode.IsSpace(r) {
 			return -1

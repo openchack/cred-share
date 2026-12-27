@@ -123,7 +123,7 @@ func (w *world) resultHoldsKey() error {
 	if err != nil {
 		return err
 	}
-	key := id.Recipient().String()
+	key := id.Public
 	if !strings.Contains(text, key) || !strings.Contains(text, Fingerprint(key)) {
 		return fmt.Errorf("the result doesn't hold the key %s and its fingerprint: %s", key, text)
 	}
@@ -138,7 +138,7 @@ func (w *world) resultHoldsOtherKey() error {
 	if !strings.Contains(text, "age1") {
 		return fmt.Errorf("no public key: %s", text)
 	}
-	if id, err := loadIdentity(w.receiver.home); err == nil && strings.Contains(text, id.Recipient().String()) {
+	if id, err := loadIdentity(w.receiver.home); err == nil && strings.Contains(text, id.Public) {
 		return fmt.Errorf("the one-time key is the everyday key")
 	}
 	return nil
