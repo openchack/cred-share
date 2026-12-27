@@ -28,6 +28,10 @@ type app struct {
 	tty bool
 	// readHidden reads one line from the terminal without echoing it.
 	readHidden func() ([]byte, error)
+	// outToProgram reports whether out is a pipe or socket, as when an AI
+	// agent runs cred-share and reads its output. A received text secret
+	// is then not printed unless --print asks for it.
+	outToProgram bool
 	// upd finds and installs new versions; nil means it never looks.
 	upd *updater
 
@@ -166,7 +170,8 @@ func (a *app) keygen(args []string) int {
 
 func (a *app) receive(args []string) int {
 	fs := a.flags("receive")
-	output := fs.String("o", "", "where to save a received file (default: the sender's file name, in the current directory)")
+	output := fs.String("o", "", "where to save what's received, a text secret or a file (default for a file: the sender's file name, in the current directory)")
+	printIt := fs.Bool("print", false, "print a text secret even when output goes to a program, such as an AI agent")
 	if code, ok := parseFlags(fs, args); !ok {
 		return code
 	}
@@ -227,6 +232,12 @@ func (a *app) receive(args []string) int {
 
 	switch p.Type {
 	case typeText:
+		if *output != "" {
+			return a.saveText(p.Data, *output)
+		}
+		if a.outToProgram && !*printIt {
+			return a.fail("the secret was not printed, because output goes to a program, not a terminal, and whatever reads it (an AI agent, a log) would see it. Save it to a file with -o PATH, or print it anyway with --print.")
+		}
 		if a.tty {
 			fmt.Fprintln(a.errOut, "Decrypted secret:")
 		}
@@ -238,6 +249,19 @@ func (a *app) receive(args []string) int {
 	default: // typeFile
 		return a.saveFile(p, *output)
 	}
+}
+
+// saveText saves a received text secret to dest, readable only by the
+// receiver, and says where it went without showing it.
+func (a *app) saveText(data []byte, dest string) int {
+	if err := WriteNewFile(dest, data); err != nil {
+		if errors.Is(err, fs.ErrExist) {
+			return a.fail("%s already exists; not overwriting it. Choose another name with -o.", dest)
+		}
+		return a.fail("saving the secret: %v", err)
+	}
+	fmt.Fprintf(a.errOut, "Secret saved to %s (%d bytes, readable only by you)\n", dest, len(data))
+	return 0
 }
 
 func (a *app) saveFile(p Payload, dest string) int {
@@ -432,10 +456,12 @@ USAGE:
     cred-share <command> [options]
 
 COMMANDS:
-    receive [-o PATH] [MESSAGE]
+    receive [-o PATH] [--print] [MESSAGE]
               Without MESSAGE: print your public key, then wait for the
-              sender's message. With MESSAGE: decrypt it. Text is printed;
-              a file is saved (never over an existing file).
+              sender's message. With MESSAGE: decrypt it. Text is printed,
+              or saved with -o; a file is saved (never over an existing
+              file). When output goes to a program (an AI agent reading
+              it), text is only printed with --print.
     send [-to KEY|NAME] [-save NAME] [-type text|file] [-file PATH]
               Encrypt a secret, or a file, to the receiver's public key and
               print a one-line message to send back to them. -save NAME

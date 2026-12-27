@@ -119,13 +119,18 @@ paste back the message they return. You can also decrypt later:
 
 ```sh
 cred-share receive cs1.YWdl…            # text is printed
-cred-share receive -o creds.json cs1.…  # a file is saved here
+cred-share receive -o creds.json cs1.…  # a file, or text, is saved here
 pbpaste | cred-share receive > secret    # piped in: only the secret is printed
 ```
 
 A received file is saved under the sender's file name in the current
 directory (or the `-o` path), readable only by you, and never over an
 existing file.
+
+When cred-share's output goes to another program through a pipe, as when an
+AI coding agent runs it, a text secret is not printed: whatever reads the
+output (the agent's model, its transcript, a log) would see it. Save it with
+`-o PATH` instead, or add `--print` if the program really should get it.
 
 **Sender**
 
@@ -162,7 +167,7 @@ own key, the fingerprints won't match.
 
 | Command | Options |
 | --- | --- |
-| `receive [MESSAGE]` | `-o PATH` where to save a received file |
+| `receive [MESSAGE]` | `-o PATH` where to save a received file or text secret; `--print` print a text secret even into a pipe |
 | `send` | `-to KEY\|NAME` receiver's public key or saved name; `-save NAME` save the key; `-file PATH` send a file; `-type text\|file` |
 | `contacts [rm NAME]` | list saved contacts, or remove one |
 | `keygen` | `-f`, `--force` replace your key pair (messages sent to the old key become unreadable) |
