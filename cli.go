@@ -121,6 +121,8 @@ func (a *app) dispatch(args []string) int {
 		return a.send(args[1:])
 	case "contacts":
 		return a.contacts(args[1:])
+	case "templates":
+		return a.templates(args[1:])
 	case "update":
 		return a.update(args[1:])
 	default:
@@ -294,8 +296,19 @@ func (a *app) send(args []string) int {
 	file := fs.String("file", "", "path of the file to send (implies -type=file)")
 	to := fs.String("to", "", "the receiver's public key (age1...) or a saved contact's name; prompted for when omitted")
 	save := fs.String("save", "", "save the receiver's key under this name, to send with -to NAME next time")
+	tmplName := fs.String("template", "", "ask for the fields of a common secret: "+templateNames()+" (see cred-share templates)")
 	if code, ok := parseFlags(fs, args); !ok {
 		return code
+	}
+	var tmpl template
+	if *tmplName != "" {
+		var ok bool
+		if tmpl, ok = findTemplate(*tmplName); !ok {
+			return a.fail("unknown template %q. There are: %s", *tmplName, templateNames())
+		}
+		if *file != "" || *kind == typeFile {
+			return a.fail("-template sends text fields; it can't be used with -file or -type file")
+		}
 	}
 	if *save != "" {
 		if err := validContactName(*save); err != nil {
@@ -373,6 +386,11 @@ func (a *app) send(args []string) int {
 			return a.fail("reading file: %v", err)
 		}
 		p.Name, p.Data = filepath.Base(path), data
+	} else if tmpl.Name != "" {
+		var err error
+		if p.Data, err = a.fillTemplate(tmpl); err != nil {
+			return a.fail("%v", err)
+		}
 	} else {
 		var err error
 		if a.tty {
@@ -463,9 +481,12 @@ COMMANDS:
               file). When output goes to a program (an AI agent reading
               it), text is only printed with --print.
     send [-to KEY|NAME] [-save NAME] [-type text|file] [-file PATH]
+         [-template NAME]
               Encrypt a secret, or a file, to the receiver's public key and
               print a one-line message to send back to them. -save NAME
-              keeps their key, so next time -to NAME is enough.
+              keeps their key, so next time -to NAME is enough. -template
+              asks for the fields of a common secret, such as db.
+    templates List the templates for send -template, with their fields.
     contacts [rm NAME]
               List saved contacts with their fingerprints, or remove one.
     keygen [-f|--force]
@@ -482,6 +503,7 @@ EXAMPLES:
     cred-share send -to age1... -save thakku # and save their key as thakku
     cred-share send -to thakku               # next time: no key needed
     cred-share send -to age1... -file .env
+    cred-share send -to thakku -template db  # asks for DB URL, host, ...
     pbpaste | cred-share send -to age1...
     cred-share receive cs1.YWdlLWVuY3J5...  # receiver: decrypt
 
