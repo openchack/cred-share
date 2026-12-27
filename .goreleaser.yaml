@@ -40,5 +40,39 @@ signs:
 release:
   prerelease: auto
 
+# A Homebrew cask in openchack/homebrew-cred-share, rewritten on every
+# release. A cask, not a formula: GoReleaser deprecated `brews`, and casks
+# install on Linux too. It uses the darwin and linux archives above; the
+# windows zips don't apply. The binaries aren't notarized, so on macOS the
+# post-install step clears the quarantine flag Gatekeeper would otherwise
+# block them with. The tap's tap_migrations.json moves users of the old
+# formula (Formula/cred-share.rb) to this cask on `brew update`.
+#
+# Pushing to another repo needs its own token: GITHUB_TOKEN only reaches
+# this one. release.yml passes HOMEBREW_TAP_GITHUB_TOKEN in.
+homebrew_casks:
+  - name: cred-share
+    ids: [cred-share]
+    binaries: [cred-share]
+    repository:
+      owner: openchack
+      name: homebrew-cred-share
+      branch: main
+      token: "{{ .Env.HOMEBREW_TAP_GITHUB_TOKEN }}"
+    url:
+      template: "https://github.com/openchack/cred-share/releases/download/{{ .Tag }}/{{ .ArtifactName }}"
+    homepage: "https://openchack.com/projects/cred-share/"
+    description: "Share a secret over chat or email, encrypted to the receiver"
+    license: "Apache-2.0"
+    # Pre-releases (v2.1.0-rc.1) stay out of the tap, so `brew upgrade`
+    # only ever moves users to a stable release.
+    skip_upload: auto
+    hooks:
+      post:
+        install_steps: |
+          on_macos do
+            run "/usr/bin/xattr", args: ["-dr", "com.apple.quarantine", "{{ .StagedPath }}/cred-share"]
+          end
+
 changelog:
   use: github
