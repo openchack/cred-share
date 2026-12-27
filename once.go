@@ -28,7 +28,7 @@ func onceDir(home string) string { return filepath.Join(keyDir(home), onceDirNam
 
 // newOnceKey makes a one-time key pair and keeps its private key, readable
 // only by the receiver, until it's used.
-func newOnceKey(home string) (*age.X25519Identity, error) {
+func newOnceKey(home string, pq bool) (*identity, error) {
 	dir := onceDir(home)
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return nil, err
@@ -36,13 +36,13 @@ func newOnceKey(home string) (*age.X25519Identity, error) {
 	if err := os.Chmod(keyDir(home), 0o700); err != nil { // #nosec G302 -- owner-only directory
 		return nil, err
 	}
-	id, err := age.GenerateX25519Identity()
+	id, secret, err := newKey(pq)
 	if err != nil {
 		return nil, err
 	}
-	sum := sha256.Sum256([]byte(id.Recipient().String()))
+	sum := sha256.Sum256([]byte(id.Public))
 	path := filepath.Join(dir, hex.EncodeToString(sum[:8])+onceKeySuffix)
-	if err := WriteNewFile(path, []byte(id.String()+"\n")); err != nil {
+	if err := WriteNewFile(path, []byte(secret+"\n")); err != nil {
 		return nil, err
 	}
 	return id, nil
@@ -50,7 +50,7 @@ func newOnceKey(home string) (*age.X25519Identity, error) {
 
 type onceKey struct {
 	path string
-	id   *age.X25519Identity
+	id   *identity
 }
 
 // onceKeys returns the unused one-time keys, deleting any that expired.
@@ -74,9 +74,9 @@ func onceKeys(home string, now time.Time) (keys []onceKey, expired int, err erro
 		if err != nil {
 			return nil, expired, err
 		}
-		id, err := age.ParseX25519Identity(strings.TrimSpace(string(data)))
+		id, err := parseKeyFile(strings.NewReader(string(data)), p)
 		if err != nil {
-			return nil, expired, fmt.Errorf("reading %s: %w", p, err)
+			return nil, expired, err
 		}
 		keys = append(keys, onceKey{p, id})
 	}
@@ -98,7 +98,7 @@ func removeOnceKey(home, path string) error {
 // saved or handed on: it deletes a one-time key that opened the message.
 // Until then the key is kept, so a secret that couldn't be delivered (a
 // file that exists, output that isn't printed) isn't lost with it.
-func (a *app) open(id *age.X25519Identity, msg string) (p Payload, used func() error, err error) {
+func (a *app) open(id *identity, msg string) (p Payload, used func() error, err error) {
 	noop := func() error { return nil }
 	if id != nil {
 		if p, err = Open(id, msg); err == nil || !notForKey(err) {

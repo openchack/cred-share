@@ -12,8 +12,6 @@ import (
 	"path/filepath"
 	"strings"
 	"time"
-
-	"filippo.io/age"
 )
 
 // app is the CLI. Data the user may pipe onward (a public key, a message, a
@@ -157,18 +155,19 @@ func (a *app) keygen(args []string) int {
 	var force bool
 	fs.BoolVar(&force, "f", false, "replace the existing key pair")
 	fs.BoolVar(&force, "force", false, "replace the existing key pair")
+	pq := fs.Bool("pq", false, "make a post-quantum key (age1pq1..., 1,959 characters to share)")
 	if code, ok := parseFlags(fs, args); !ok {
 		return code
 	}
 
-	id, err := generateIdentity(a.home, force)
+	id, err := generateIdentity(a.home, force, *pq)
 	if errors.Is(err, errKeyExists) {
 		return a.fail("a key pair already exists in %s. Use --force to replace it; messages sent to the old key can then no longer be read.", keyDir(a.home))
 	}
 	if err != nil {
 		return a.fail("generating key pair: %v", err)
 	}
-	key := id.Recipient().String()
+	key := id.Public
 	fmt.Fprintf(a.errOut, "Key pair generated in %s\n", keyDir(a.home))
 	fmt.Fprintf(a.errOut, "Fingerprint: %s\n", Fingerprint(key))
 	return a.emitLine(key)
@@ -179,11 +178,15 @@ func (a *app) receive(args []string) int {
 	output := fs.String("o", "", "where to save what's received, a text secret or a file (default for a file: the sender's file name, in the current directory)")
 	printIt := fs.Bool("print", false, "print a text secret even when output goes to a program, such as an AI agent")
 	once := fs.Bool("once", false, "make a one-time key: it opens one message, then is deleted")
+	pq := fs.Bool("pq", false, "with --once, make the one-time key post-quantum (age1pq1..., 1,959 characters to share)")
 	if code, ok := parseFlags(fs, args); !ok {
 		return code
 	}
 	if *once {
-		return a.receiveOnce(fs.Args())
+		return a.receiveOnce(fs.Args(), *pq)
+	}
+	if *pq {
+		return a.fail("--pq is for a one-time key, with --once. For a post-quantum everyday key, run: cred-share keygen --pq --force")
 	}
 
 	id, created, err := loadOrGenerateIdentity(a.home)
@@ -208,7 +211,7 @@ func (a *app) receive(args []string) int {
 		}
 		msg = strings.TrimSpace(string(b))
 		if msg == "" {
-			key := id.Recipient().String()
+			key := id.Public
 			fmt.Fprintln(a.errOut, "Your public key (send it to the sender):")
 			if code := a.emitLine(key); code != 0 {
 				return code
@@ -219,7 +222,7 @@ func (a *app) receive(args []string) int {
 	}
 
 	if msg == "" {
-		key := id.Recipient().String()
+		key := id.Public
 		fmt.Fprintln(a.errOut, "Your public key (send it to the sender):")
 		if code := a.emitLine(key); code != 0 {
 			return code
@@ -239,7 +242,7 @@ func (a *app) receive(args []string) int {
 }
 
 // received opens msg and prints or saves what's in it.
-func (a *app) received(id *age.X25519Identity, msg, output string, printIt bool) int {
+func (a *app) received(id *identity, msg, output string, printIt bool) int {
 	p, used, err := a.open(id, msg)
 	if err != nil {
 		return a.fail("%v", err)
@@ -281,15 +284,15 @@ func (a *app) deliver(p Payload, output string, printIt bool) int {
 // receiveOnce prints a new one-time public key and, at a terminal, waits
 // for the message to it. Otherwise, or if the receiver quits, the key is
 // kept for cred-share receive MESSAGE, for up to 7 days.
-func (a *app) receiveOnce(rest []string) int {
+func (a *app) receiveOnce(rest []string, pq bool) int {
 	if len(rest) > 0 {
 		return a.fail("--once makes a new key, so there's no message for it yet. Open a message to a one-time key with: cred-share receive MESSAGE")
 	}
-	id, err := newOnceKey(a.home)
+	id, err := newOnceKey(a.home, pq)
 	if err != nil {
 		return a.fail("making a one-time key: %v", err)
 	}
-	key := id.Recipient().String()
+	key := id.Public
 	fmt.Fprintln(a.errOut, "Your one-time public key (send it to the sender; it opens one message):")
 	if code := a.emitLine(key); code != 0 {
 		return code
@@ -389,7 +392,18 @@ func (a *app) send(args []string) int {
 			return a.fail("reading public key: %v", err)
 		}
 		key = strings.TrimSpace(line)
+		// A post-quantum key is long, and a chat may have wrapped it
+		// across lines: read on until it's whole.
+		for strings.HasPrefix(key, "age1pq1") && len(key) < pqKeyLen {
+			more, err := a.readLine("")
+			if strings.TrimSpace(more) == "" || (err != nil && !errors.Is(err, io.EOF)) {
+				break
+			}
+			key += strings.TrimSpace(more)
+		}
 	}
+	// Whitespace a chat put inside a key is ignored; names have none.
+	key = strings.Join(strings.Fields(key), "")
 	if key == "" {
 		return a.fail("the receiver's public key is required")
 	}
@@ -409,7 +423,7 @@ func (a *app) send(args []string) int {
 		}
 		name, key = c.Name, c.Key
 	}
-	if _, err := age.ParseX25519Recipient(key); err != nil {
+	if _, key, err = parseRecipient(key); err != nil {
 		return a.fail("invalid public key: %v", err)
 	}
 	if *save != "" {
@@ -531,13 +545,14 @@ USAGE:
     cred-share <command> [options]
 
 COMMANDS:
-    receive [-o PATH] [--print] [--once] [MESSAGE]
+    receive [-o PATH] [--print] [--once [--pq]] [MESSAGE]
               Without MESSAGE: print your public key, then wait for the
               sender's message. With MESSAGE: decrypt it. Text is printed,
               or saved with -o; a file is saved (never over an existing
               file). When output goes to a program (an AI agent reading
               it), text is only printed with --print. --once makes a
-              one-time key, deleted once it has opened a message.
+              one-time key, deleted once it has opened a message; --pq
+              makes it post-quantum.
     send [-to KEY|NAME] [-save NAME] [-type text|file] [-file PATH]
          [-template NAME]
               Encrypt a secret, or a file, to the receiver's public key and
@@ -552,9 +567,10 @@ COMMANDS:
               secret is never printed: for AI agents and scripts.
     contacts [rm NAME]
               List saved contacts with their fingerprints, or remove one.
-    keygen [-f|--force]
+    keygen [-f|--force] [--pq]
               Generate your key pair (done for you on first receive).
-              --force replaces it.
+              --force replaces it. --pq makes it post-quantum (age1pq1...,
+              1,959 characters to share, against 62).
     mcp       Run as an MCP server, for AI agents: tools that get a public
               key, save a received secret to a file, or send a file, and
               never return a secret.
