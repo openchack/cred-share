@@ -1,4 +1,7 @@
-# cred-share
+<h1><a href="https://openchack.com/projects/cred-share/"><picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/cred-share-logo-dark.svg">
+  <img src="docs/cred-share-logo.svg" height="48" alt="cred-share">
+</picture></a></h1>
 
 [![CI](https://github.com/openchack/cred-share/actions/workflows/ci.yml/badge.svg)](https://github.com/openchack/cred-share/actions/workflows/ci.yml)
 [![Release](https://github.com/openchack/cred-share/actions/workflows/release.yml/badge.svg)](https://github.com/openchack/cred-share/actions/workflows/release.yml)
@@ -9,29 +12,32 @@
 [![Latest release](https://img.shields.io/github/v/release/openchack/cred-share?sort=semver)](https://github.com/openchack/cred-share/releases)
 [![License: Apache-2.0](https://img.shields.io/badge/license-Apache--2.0-blue.svg)](LICENSE)
 
-A safer way to share a password, token, or file over chat or email than
-pasting it in. It's not a secrets manager or a vault: it's for a one-off
-handover when Slack or email is the only channel you share. There is no
-server: you paste two short messages back and forth, and only the receiver
-can decrypt the second.
-
-cred-share is part of [openchack](https://openchack.com/projects/cred-share/),
-a sack of open-source tools.
-
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/exchange-dark.svg">
-  <img src="docs/exchange-light.svg" width="760" alt="The receiver runs cred-share receive and sends their public key (age1…) to the sender over chat or email. The sender runs cred-share send, pastes the key, types the secret, and sends back an encrypted message (cs1.…) that only the receiver can open. The receiver pastes it to see the secret or save the file. The private key never leaves the receiver's computer.">
-</picture>
-
-Anyone reading the chat sees only a public key and an encrypted message.
-Neither one lets them read the secret.
-
-## See it in action
+**A safer way to share a secret over chat or email.** It's not a secrets
+manager or a vault. But when someone needs a password, an API token or a
+`.env` file and the only channel you share is Slack or email, it beats
+pasting the secret straight in: the chat only ever holds a public key and an
+encrypted message. There is no server and no account.
 
 Alice asks Bob for a password. The first time, she sends him her public key
 and he saves it. The next day only the encrypted message crosses the chat.
 
 <img src="docs/demo.svg" width="880" alt="A chat: Alice asks Bob for the staging DB password and Bob asks her to run cred-share receive. Alice posts her public key; Bob runs cred-share send -save alice and posts the encrypted message, which Alice decrypts in her terminal. The next day Bob runs cred-share send -to alice, and only the encrypted message crosses the chat.">
+
+- **Text or files, any size:** typed secrets are hidden as you type, and
+  `-file` sends a file. Received files are readable only by you and never
+  overwrite anything.
+- **Built on [age](https://age-encryption.org):** X25519 and
+  ChaCha20-Poly1305. The secret, its type and the file name are encrypted and
+  authenticated together, so a damaged or altered message is rejected.
+- **A fingerprint to compare:** both sides see a short fingerprint of the
+  receiver's key. Check it on a call or in person, and a key swapped in the
+  chat is caught.
+- **Saved contacts:** `-save alice` keeps the receiver's key, so next time
+  `cred-share send -to alice` is enough and they don't send their key again.
+  A saved name never switches to a different key.
+
+cred-share is by [openchack](https://openchack.com/), a sack of open-source
+tools. Its page: [openchack.com/projects/cred-share](https://openchack.com/projects/cred-share/).
 
 ## Install
 
@@ -52,8 +58,8 @@ With Go:
 go install github.com/openchack/cred-share/v2@latest
 ```
 
-Or download a binary for Linux, macOS, or Windows from the
-[releases page](https://github.com/openchack/cred-share/releases).
+Or download a signed build for macOS, Linux or Windows from the
+[releases page](https://github.com/openchack/cred-share/releases/latest).
 
 ### Verify a download
 
