@@ -126,6 +126,14 @@ func (a *app) open(id *age.X25519Identity, msg string) (p Payload, used func() e
 		err = oerr
 	}
 	if err == nil {
+		// No key to try: still say if the message itself is damaged.
+		probe, gerr := age.GenerateX25519Identity()
+		if gerr != nil {
+			return Payload{}, noop, gerr
+		}
+		if _, perr := Open(probe, msg); perr != nil && !notForKey(perr) {
+			return Payload{}, noop, perr
+		}
 		err = errors.New("cannot decrypt: there's no key here to open it")
 	}
 	if _, serr := os.Stat(filepath.Join(onceDir(a.home), onceUsedFile)); serr == nil || expired > 0 {

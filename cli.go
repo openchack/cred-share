@@ -125,6 +125,8 @@ func (a *app) dispatch(args []string) int {
 		return a.templates(args[1:])
 	case "run":
 		return a.runCommand(args[1:])
+	case "mcp":
+		return a.mcp(args[1:])
 	case "update":
 		return a.update(args[1:])
 	default:
@@ -553,6 +555,9 @@ COMMANDS:
     keygen [-f|--force]
               Generate your key pair (done for you on first receive).
               --force replaces it.
+    mcp       Run as an MCP server, for AI agents: tools that get a public
+              key, save a received secret to a file, or send a file, and
+              never return a secret.
     update    Update to the latest release: downloaded builds are replaced,
               after checking them; other installs are told the command.
     version   Print the version.

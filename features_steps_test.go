@@ -42,7 +42,8 @@ type world struct {
 
 	last stepResult
 
-	receiverIdentity []byte // the everyday key file, before a one-time key was made
+	receiverIdentity []byte              // the everyday key file, before a one-time key was made
+	mcp              map[int]mcpResponse // cred-share mcp's responses, by request id
 
 	inst installed // cred-share as installed, for the update scenarios
 	rel  *releases
@@ -560,6 +561,7 @@ func InitializeScenario(sc *godog.ScenarioContext) {
 	sc.Step(`^it fails with "([^"]*)"$`, w.failsWith)
 
 	initUpdateSteps(sc, w)
+	initMCPSteps(sc, w)
 	initTemplateSteps(sc, w)
 	initRunSteps(sc, w)
 	initOnceSteps(sc, w)
