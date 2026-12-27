@@ -1,13 +1,13 @@
 package cli
 
 import (
-	"flag"
 	"fmt"
 	"io"
 	"slices"
 	"strings"
 
 	"github.com/openchack/cred-share/v2/internal/contact"
+	flag "github.com/spf13/pflag"
 )
 
 // Shell completion, the same way xscan does it. "cred-share completion
@@ -44,10 +44,10 @@ func noFlags(*flag.FlagSet) {}
 // completionCommands are offered in the order "cred-share help" lists them.
 var completionCommands = []completionCommand{
 	{name: "receive", description: "show your public key, then decrypt a message", flags: func(fs *flag.FlagSet) { receiveFlags(fs) }},
-	{name: "send", description: "encrypt a secret or a file to someone's public key", flags: func(fs *flag.FlagSet) { sendFlags(fs) }},
-	{name: "contacts", description: "list saved contacts, or remove one", flags: noFlags, positional: completeContactsArgs},
-	{name: "config", description: "show the key stores, default store and aliases", flags: noFlags, positional: words("init")},
-	{name: "templates", description: "list the templates for send -template", flags: noFlags},
+	{name: "send", description: "encrypt a secret or a file to someone's public key", flags: func(fs *flag.FlagSet) { sendFlags(fs) }, positional: completeReceiver},
+	{name: "contacts", description: "list, add or remove saved contacts", flags: func(fs *flag.FlagSet) { contactsFlags(fs) }, positional: completeContactsArgs},
+	{name: "config", description: "show the key stores, default store and aliases", flags: noFlags, positional: words("view", "init")},
+	{name: "templates", description: "list the templates for send -t", flags: noFlags},
 	{name: "run", description: "run a command with a secret in its environment", flags: func(fs *flag.FlagSet) { runFlags(fs) }},
 	{name: "keygen", description: "make your key pair", flags: func(fs *flag.FlagSet) { keygenFlags(fs) }},
 	{name: "mcp", description: "serve cred-share to AI agents over MCP", flags: noFlags},
@@ -91,11 +91,11 @@ func (a *app) completions(words []string) ([]candidate, string) {
 	if slices.Contains(before, "--") {
 		return nil, directiveFiles // run's COMMAND and its arguments
 	}
-	fs := flag.NewFlagSet(cmd.name, flag.ContinueOnError)
+	fs := a.flags(cmd.name)
 	cmd.flags(fs)
 
-	// The value of the flag just before the cursor: "-to <Tab>", or
-	// "-to=<Tab>" as bash splits it, into "-to", "=" and the value.
+	// The value of the flag just before the cursor: "--to <Tab>", or
+	// "--to=<Tab>" as bash splits it, into "--to", "=" and the value.
 	if n := len(before); n > 0 {
 		flagWord := before[n-1]
 		if flagWord == "=" && n > 1 {
@@ -135,33 +135,38 @@ func positionals(fs *flag.FlagSet, words []string) []string {
 	return out
 }
 
-// flagNamed is the flag word names, as -name, --name or --name=value, or
-// nil.
+// flagNamed is the flag word names: --name, -n, or a long flag with one
+// dash as before (-to), each maybe with =value; or nil.
 func flagNamed(fs *flag.FlagSet, word string) *flag.Flag {
 	if !strings.HasPrefix(word, "-") {
 		return nil
 	}
-	name := strings.TrimPrefix(strings.TrimPrefix(word, "-"), "-")
-	name, _, _ = strings.Cut(name, "=")
-	return fs.Lookup(name)
-}
-
-func isBoolFlag(f *flag.Flag) bool {
-	b, ok := f.Value.(interface{ IsBoolFlag() bool })
-	return ok && b.IsBoolFlag()
-}
-
-// completeFlags offers the flags current starts, with one dash or two as
-// typed: cred-share's help writes send's with one and receive's with two.
-func completeFlags(fs *flag.FlagSet, current string) []candidate {
-	dashes := "-"
-	if strings.HasPrefix(current, "--") {
-		dashes = "--"
+	name, _, _ := strings.Cut(word, "=")
+	switch {
+	case strings.HasPrefix(name, "--"):
+		return fs.Lookup(name[2:])
+	case len(name) == 2:
+		return fs.ShorthandLookup(name[1:])
+	default:
+		return fs.Lookup(name[1:])
 	}
+}
+
+func isBoolFlag(f *flag.Flag) bool { return f.Value.Type() == "bool" }
+
+// completeFlags offers the flags current starts: each one's one-letter
+// form, if it has one, and its long form. Flags kept only for old scripts
+// are left out.
+func completeFlags(fs *flag.FlagSet, current string) []candidate {
 	var out []candidate
 	fs.VisitAll(func(f *flag.Flag) {
-		_, usage := flag.UnquoteUsage(f)
-		out = append(out, candidate{dashes + f.Name, firstClause(usage)})
+		if f.Hidden {
+			return
+		}
+		if f.Shorthand != "" {
+			out = append(out, candidate{"-" + f.Shorthand, firstClause(f.Usage)})
+		}
+		out = append(out, candidate{"--" + f.Name, firstClause(f.Usage)})
 	})
 	return withPrefix(out, current)
 }
@@ -177,7 +182,7 @@ func (a *app) completeValue(name, current, prefix string) ([]candidate, string) 
 		for _, t := range templates {
 			out = append(out, candidate{t.Name, t.labels()})
 		}
-	case "file", "o":
+	case "file", "output":
 		return nil, directiveFiles
 	default: // -save NAME, --env NAME: something new, nothing to offer
 		return nil, directiveWords
@@ -189,7 +194,15 @@ func (a *app) completeValue(name, current, prefix string) ([]candidate, string) 
 	return out, directiveWords
 }
 
-// recipients are what -to takes: saved contacts, aliases, then each key
+// completeReceiver offers the receivers as send's argument, just once.
+func completeReceiver(a *app, before []string, current string) ([]candidate, string) {
+	if len(before) > 0 {
+		return nil, directiveWords
+	}
+	return withPrefix(a.recipients(), current), directiveWords
+}
+
+// recipients are what send's RECEIVER takes: saved contacts, aliases, then each key
 // store as "store:" to type the user after. Whatever doesn't load is left
 // out quietly.
 func (a *app) recipients() []candidate {
@@ -215,17 +228,26 @@ func (a *app) recipients() []candidate {
 }
 
 func completeContactsArgs(a *app, before []string, current string) ([]candidate, string) {
-	switch len(before) {
-	case 0:
-		return withPrefix([]candidate{{"rm", "remove a saved contact"}}, current), directiveWords
-	case 1:
-		if before[0] != "rm" {
-			return nil, directiveWords
-		}
+	switch {
+	case len(before) == 0:
+		return withPrefix([]candidate{
+			{"add", "save a contact's key"},
+			{"list", "list saved contacts"},
+			{"rm", "remove a saved contact"},
+		}, current), directiveWords
+	case len(before) == 1 && before[0] == "rm":
 		var out []candidate
 		cs, _ := contact.Load(a.home)
 		for _, c := range cs {
 			out = append(out, candidate{c.Name, ""})
+		}
+		return withPrefix(out, current), directiveWords
+	case len(before) == 2 && before[0] == "add":
+		var out []candidate
+		for _, c := range a.recipients() {
+			if strings.HasSuffix(c.value, ":") {
+				out = append(out, c) // the stores; a key is pasted
+			}
 		}
 		return withPrefix(out, current), directiveWords
 	}
@@ -316,7 +338,7 @@ _cred_share() {
         [[ $line == :* ]] && continue
         COMPREPLY+=("${line%%$'\t'*}")
     done <<<"$out"
-    # "gh:" and "-to=" are done when there's more to type after them.
+    # "gh:" and "--to=" are done when there's more to type after them.
     if [[ ${#COMPREPLY[@]} -eq 1 && ( ${COMPREPLY[0]} == *: || ${COMPREPLY[0]} == *= ) ]]; then
         compopt -o nospace 2>/dev/null
     fi

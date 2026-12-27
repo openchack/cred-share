@@ -225,7 +225,7 @@ func (u *updater) updateCommand() string {
 
 func (a *app) update(args []string) int {
 	fs := a.flags("update")
-	if code, ok := parseFlags(fs, args); !ok {
+	if code, ok := a.parseFlags(fs, args); !ok {
 		return code
 	}
 	u := a.upd

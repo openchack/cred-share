@@ -76,7 +76,7 @@ var mcpTools = []mcpTool{
 
 func (a *app) mcp(args []string) int {
 	fs := a.flags("mcp")
-	if code, ok := parseFlags(fs, args); !ok {
+	if code, ok := a.parseFlags(fs, args); !ok {
 		return code
 	}
 	r := a.reader()

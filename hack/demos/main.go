@@ -91,7 +91,7 @@ const (
 	promptPaste   = "Paste the message from the sender, or press Enter to quit: "
 	promptKey     = "Receiver's public key, or a saved name: "
 	promptSecret  = "Secret (input hidden): " // #nosec G101 -- a prompt
-	lineSaved     = "Saved as thakku. Next time: cred-share send -to thakku"
+	lineSaved     = "Saved as thakku. Next time: cred-share send thakku"
 	lblSend       = "Send this message to the receiver:"
 	lblDecrypted  = "Decrypted secret:"
 	promptSave    = "Save file as [.env.staging]: "
@@ -161,7 +161,7 @@ func record() recording {
 	recv.waitFor(promptPaste)
 	check("cred-share receive", ttyLines(recv.output()), []string{lblKey, r.key, "", promptPaste})
 
-	send := startTTY(bin, makku, "send", "-save", "thakku")
+	send := startTTY(bin, makku, "send", "--save", "thakku")
 	send.waitFor(promptKey)
 	send.send(r.key)
 	send.waitFor(promptSecret)
@@ -170,7 +170,7 @@ func record() recording {
 	if len(lines) == 5 {
 		r.msg1 = lines[4]
 	}
-	check("cred-share send -save thakku", lines, []string{promptKey + r.key, promptSecret, lineSaved, lblSend, r.msg1})
+	check("cred-share send --save thakku", lines, []string{promptKey + r.key, promptSecret, lineSaved, lblSend, r.msg1})
 	if !strings.HasPrefix(r.msg1, "cs1.") {
 		log.Fatalf("Makku's message is %q", r.msg1)
 	}
@@ -180,12 +180,12 @@ func record() recording {
 		[]string{lblKey, r.key, "", promptPaste + r.msg1, lblDecrypted, secret1})
 
 	// The next day: Makku sends a file to Thakku's saved key.
-	send = startTTY(bin, makku, "send", "-to", "thakku", "-file", envPath)
+	send = startTTY(bin, makku, "send", "thakku", "-f", envPath)
 	lines = send.wait()
 	if len(lines) == 2 {
 		r.msg2 = lines[1]
 	}
-	check("cred-share send -to thakku -file", lines, []string{lblSend, r.msg2})
+	check("cred-share send thakku -f", lines, []string{lblSend, r.msg2})
 	if !strings.HasPrefix(r.msg2, "cs1.") {
 		log.Fatalf("Makku's message is %q", r.msg2)
 	}
@@ -742,7 +742,7 @@ func play(r recording, total, phase2 float64) demo {
 	keyInChat := paste(waitAt+sec(1.2), "Thakku", r.key)
 
 	gotKey := say(keyInChat+sec(1.0), "Makku", "Got it! Encrypting the cred now, so only your private key can open it 🔐")
-	at = command(makku, "Makku", gotKey+sec(1.0), phase2, "cred-share send -save thakku")
+	at = command(makku, "Makku", gotKey+sec(1.0), phase2, "cred-share send --save thakku")
 	pasteKey := at + sec(0.9)
 	makku.pasted(t, at+sec(0.3), pasteKey, phase2, promptKey, r.key)
 	secretAt := pasteKey + sec(0.9)
@@ -769,7 +769,7 @@ func play(r recording, total, phase2 float64) demo {
 	thakku.row, makku.row = 0, 0
 	at = say(d.phase2+sec(0.8), "Thakku", "Morning! Could you send me the staging .env for the orders service?")
 	at = say(at+sec(1.0), "Makku", "On it, give me a sec 👍")
-	at = command(makku, "Makku", at+sec(1.0), total, "cred-share send -to thakku -file "+envShown)
+	at = command(makku, "Makku", at+sec(1.0), total, "cred-share send thakku -f "+envShown)
 	sent := at + sec(0.8)
 	makku.out(t, sent, total, muted, lblSend)
 	makku.out(t, sent, total, plain, msg2)
@@ -791,7 +791,7 @@ func play(r recording, total, phase2 float64) demo {
 
 // --- rendering -----------------------------------------------------------
 
-const altText = "A chat between Thakku and Makku above their two terminals. Thakku asks Makku for the staging DB password, and Makku suggests cred-share. Thakku runs cred-share receive and posts the public key in the chat; Makku says they're encrypting it so only Thakku's private key can open it, runs cred-share send -save thakku, types the password, and posts the encrypted message, which Thakku pastes into the waiting terminal to see the password. The next day Thakku asks for the orders service's staging .env file: Makku runs cred-share send -to thakku -file, with no key to ask for since it was saved, and Thakku saves the file with cred-share receive. Only a public key and encrypted messages ever cross the chat."
+const altText = "A chat between Thakku and Makku above their two terminals. Thakku asks Makku for the staging DB password, and Makku suggests cred-share. Thakku runs cred-share receive and posts the public key in the chat; Makku says they're encrypting it so only Thakku's private key can open it, runs cred-share send --save thakku, types the password, and posts the encrypted message, which Thakku pastes into the waiting terminal to see the password. The next day Thakku asks for the orders service's staging .env file: Makku runs cred-share send thakku -f, with no key to ask for since it was saved, and Thakku saves the file with cred-share receive. Only a public key and encrypted messages ever cross the chat."
 
 func render(r recording) string {
 	// A first run times the script; the second lays it out on that loop,

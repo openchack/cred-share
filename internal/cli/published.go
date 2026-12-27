@@ -130,7 +130,7 @@ func (a *app) fromContacts(name string, cfg *config, acceptNew bool) (*recipient
 			uses = append(uses, fmt.Sprintf("%q", s+":"+name))
 		}
 	}
-	return nil, fmt.Errorf("no saved contact %q. Give their public key (age1...) and add -save %s to save it, use %s for the SSH keys they publish, or set default_store in %s",
+	return nil, fmt.Errorf("no saved contact %q. Save their public key with: cred-share contacts add %s KEY, use %s for the SSH keys they publish, or set default_store in %s",
 		name, name, orList(uses), configPath(a.home))
 }
 

@@ -271,7 +271,7 @@ func TestReceiveLegacyMessageExplains(t *testing.T) {
 
 func TestHelpAndUnknownCommand(t *testing.T) {
 	home := t.TempDir()
-	if r := runCLI(t, home, ""); r.code != 0 || !strings.Contains(r.stdout, "USAGE") {
+	if r := runCLI(t, home, ""); r.code != 0 || !strings.Contains(r.stdout, "Usage:") {
 		t.Fatalf("no args should print help: %d %q", r.code, r.stdout)
 	}
 	if r := runCLI(t, home, "", "bogus"); r.code == 0 {

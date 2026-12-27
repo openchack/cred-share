@@ -31,42 +31,62 @@ Feature: Tab completion
     Then the candidates include "receive, send, contacts, config, templates, run, keygen, mcp, update, completion, version, help"
 
   Scenario: Complete a command's flags
-    When the sender completes "cred-share send -te"
-    Then the candidates are "-template"
+    When the sender completes "cred-share send --te"
+    Then the candidates are "--template"
+
+  Scenario: One dash offers the one-letter flags and the long ones
+    When the sender completes "cred-share send thakku -"
+    Then the candidates include "-f, --file, -t, --template, --save"
+
+  Scenario: Flags kept for old scripts aren't offered
+    When the sender completes "cred-share send --t"
+    Then the candidates are "--template"
 
   Scenario: Flags come with their descriptions
     When the sender completes "cred-share receive --"
     Then the candidate "--once" is described as "make a one-time key: it opens one message, then is deleted"
 
-  Scenario: -to offers saved contacts, aliases and stores
+  Scenario: The receiver argument offers saved contacts, aliases and stores
     Given the sender saved the receiver's key as "thakku"
     And the config has the alias "team-lead" for "gh:octo"
     And the config sets the store "work" to "https://code.example.com/{user}.keys"
-    When the sender completes "cred-share send -to "
+    When the sender completes "cred-share send "
     Then the candidates include "thakku, team-lead, gh:, gl:, work:"
 
-  Scenario: -to completes what's typed
+  Scenario: The receiver completes what's typed, after flags too
     Given the sender saved the receiver's key as "thakku"
+    When the sender completes "cred-share send th"
+    Then the candidates are "thakku"
+    When the sender completes "cred-share send -f app.env th"
+    Then the candidates are "thakku"
+
+  Scenario: Only one receiver is offered
+    Given the sender saved the receiver's key as "thakku"
+    When the sender completes "cred-share send thakku "
+    Then the candidates are ""
+
+  Scenario: --to and the old -to still complete
+    Given the sender saved the receiver's key as "thakku"
+    When the sender completes "cred-share send --to th"
+    Then the candidates are "thakku"
     When the sender completes "cred-share send -to th"
     Then the candidates are "thakku"
 
-  Scenario: -to= works too
+  Scenario: --to= works too
     Given the sender saved the receiver's key as "thakku"
-    When the sender completes "cred-share send -to=th"
-    Then the candidates are "-to=thakku"
+    When the sender completes "cred-share send --to=th"
+    Then the candidates are "--to=thakku"
 
   Scenario: contacts rm offers saved contacts
     Given the sender saved the receiver's key as "thakku"
     When the sender completes "cred-share contacts rm "
     Then the candidates are "thakku"
 
-  Scenario: -template offers the templates
-    When the sender completes "cred-share send -template "
+  Scenario: -t and --template offer the templates
+    When the sender completes "cred-share send thakku -t "
     Then the candidates include "db, userpass, api, aws, oauth, ssh"
-
-  Scenario: -type offers text and file
-    When the sender completes "cred-share send -type "
-    Then the candidates are "text, file"
+    When the sender completes "cred-share send thakku --template "
+    Then the candidates include "db, userpass, api, aws, oauth, ssh"
 
   Scenario Outline: Paths complete as files
     When the sender completes "<line>"
@@ -74,13 +94,17 @@ Feature: Tab completion
 
     Examples:
       | line                               |
-      | cred-share send -file ./           |
+      | cred-share send -f ./              |
+      | cred-share send --file ./          |
       | cred-share receive -o ./           |
-      | cred-share run --env X cs1.x -- ./ |
+      | cred-share receive --output ./     |
+      | cred-share run cs1.x -e X -- ./    |
 
-  Scenario: Subcommands of config and completion
+  Scenario: Subcommands of contacts, config and completion
+    When the sender completes "cred-share contacts "
+    Then the candidates are "add, list, rm"
     When the sender completes "cred-share config "
-    Then the candidates are "init"
+    Then the candidates are "view, init"
     When the sender completes "cred-share completion "
     Then the candidates are "bash, zsh, fish"
 
@@ -91,6 +115,6 @@ Feature: Tab completion
 
   Scenario: A damaged contacts file offers nothing rather than an error
     Given the sender's contacts file is damaged
-    When the sender completes "cred-share send -to "
+    When the sender completes "cred-share send "
     Then the candidates include "gh:, gl:"
     And nothing is written to stderr
