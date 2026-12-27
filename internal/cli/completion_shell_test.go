@@ -122,7 +122,7 @@ complete -p cred-share`
 	}
 }
 
-// TestZshCompletionScript runs _cred_share with zsh's completion builtins
+// TestZshCompletionScript runs _cred-share with zsh's completion builtins
 // (compdef, _describe, _files) stubbed to print what they're given.
 func TestZshCompletionScript(t *testing.T) {
 	zsh, err := exec.LookPath("zsh")
@@ -149,9 +149,9 @@ _files() { print -r -- "FILES $*"; }
 source <(cred-share completion zsh)
 words=(cred-share ` + tc.words + `)
 CURRENT=${#words}
-_cred_share`
+_cred-share`
 			got := runShell(t, zsh, env, "emulate zsh; "+script)
-			if len(got) == 0 || got[0] != "compdef _cred_share cred-share" {
+			if len(got) == 0 || got[0] != "compdef _cred-share cred-share" {
 				t.Fatalf("completion not registered: %q", got)
 			}
 			got = got[1:]
@@ -190,5 +190,31 @@ func TestEveryCommandIsCompleted(t *testing.T) {
 		if code := a.dispatch([]string{c.name, "-h"}); code == 2 && strings.Contains(errOut.String(), "Unknown command") {
 			t.Errorf("completion offers %q, which isn't a command", c.name)
 		}
+	}
+}
+
+// TestZshCompletionAutoloaded is how Homebrew and the .deb/.rpm packages
+// install it: the script as the file _cred-share on fpath, autoloaded by
+// compinit. The very first Tab must complete, not just register.
+func TestZshCompletionAutoloaded(t *testing.T) {
+	zsh, err := exec.LookPath("zsh")
+	if err != nil {
+		t.Skip("no zsh on this machine")
+	}
+	env := shellEnv(t)
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "_cred-share"), []byte(zshCompletion), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	script := `fpath=(` + dir + ` $fpath)
+autoload -Uz _cred-share
+compdef() { print -r -- "compdef $*"; }
+_describe() { print -rl -- "${(@P)${@[-1]}}"; }
+words=(cred-share se)
+CURRENT=2
+_cred-share`
+	got := runShell(t, zsh, env, "emulate zsh; "+script)
+	if want := []string{"send:encrypt a secret or a file to someone's public key"}; !slices.Equal(got, want) {
+		t.Errorf("first Tab: got %q, want %q", got, want)
 	}
 }
