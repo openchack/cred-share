@@ -208,7 +208,7 @@ func TestStepsHappenInOrder(t *testing.T) {
 		"chat Makku: Sure, let's cred-share it. Share your cred-share public key.",
 		"Thakku$ cred-share receive",
 		"chat Thakku: " + r.key,
-		"chat Makku: Got it! Only your private key can open this one 🔐",
+		"chat Makku: Got it! Encrypting the cred now, so only your private key can open it 🔐",
 		"Makku$ cred-share send -save thakku",
 		"chat Makku: " + short(r.msg1, msgShort),
 		"Thakku pastes the message",
