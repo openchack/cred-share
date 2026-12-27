@@ -16,6 +16,18 @@ make check
 
 `make check` runs what CI runs: gofmt, vet, build, the tests with the race detector, golangci-lint, govulncheck and gosec. `make fuzz` fuzzes the message decoder and file-name handling for 30 seconds each (`make fuzz FUZZTIME=5m` for longer).
 
+## Where things live
+
+- `main.go` only calls `cli.Main`. It stays at the root so `go install github.com/openchack/cred-share/v2@latest` installs cred-share, which `cred-share update` relies on.
+- `internal/cli` is the command line: each command, the MCP server, `update`, and the Gherkin steps.
+- `internal/message` seals a secret or a file into a `cs1.` message and opens it again.
+- `internal/keyring` is your key pair in `~/.cred-share`, and the public keys a sender encrypts to.
+- `internal/contact` is the sender's saved contacts.
+- `internal/safefile` saves a received file without overwriting anything or leaving the folder.
+- `features/` holds the Gherkin scenarios, `docs/` the demo, logos and agent instructions the README uses, and `hack/` the tools that make the demo and the badges.
+
+A package in `internal/` doesn't import `cli`. If one needs something from `cli`, move that into the package.
+
 ## How we work
 
 - **Test first.** For a bug fix or a feature, write the test or scenario that fails without it, check that it fails for the reason you expect, then make it pass. Anything that reads input from someone else (a pasted message, a file name) also gets a fuzz target in the `fuzz_test.go` of its package, added to the list in the Makefile's `fuzz` target.

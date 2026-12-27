@@ -11,6 +11,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/openchack/cred-share/v2/internal/contact"
 	"github.com/openchack/cred-share/v2/internal/keyring"
 	"github.com/openchack/cred-share/v2/internal/message"
 	"github.com/openchack/cred-share/v2/internal/safefile"
@@ -286,7 +287,7 @@ func (a *app) mcpSend(to, path string, asText bool) (string, map[string]any, err
 			return "", nil, err
 		}
 	}
-	fp := keysFingerprint(rcpt.keys)
+	fp := contact.KeysFingerprint(rcpt.keys)
 	who, name := "the receiver", rcpt.name
 	if name == "" {
 		name = rcpt.source

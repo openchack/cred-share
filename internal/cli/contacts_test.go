@@ -5,6 +5,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/openchack/cred-share/v2/internal/contact"
 	"github.com/openchack/cred-share/v2/internal/keyring"
 )
 
@@ -30,7 +31,7 @@ func TestDamagedContactsFileIsReported(t *testing.T) {
 	if err := os.MkdirAll(keyring.Dir(home), 0o700); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(contactsPath(home), []byte("# comment\n\nthakku\n"), 0o600); err != nil {
+	if err := os.WriteFile(contact.Path(home), []byte("# comment\n\nthakku\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	for _, args := range [][]string{{"contacts"}, {"send", "-to", "thakku"}} {
@@ -48,7 +49,7 @@ func TestSavingTheSameKeyAgainKeepsOneEntry(t *testing.T) {
 			t.Fatalf("send: %s", r.stderr)
 		}
 	}
-	cs, err := loadContacts(sender)
+	cs, err := contact.Load(sender)
 	if err != nil || len(cs) != 1 {
 		t.Fatalf("contacts %v, err %v: want one entry", cs, err)
 	}

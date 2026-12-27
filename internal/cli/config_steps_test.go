@@ -9,6 +9,7 @@ import (
 
 	"github.com/cucumber/godog"
 
+	"github.com/openchack/cred-share/v2/internal/contact"
 	"github.com/openchack/cred-share/v2/internal/keyring"
 )
 
@@ -126,11 +127,11 @@ func (w *world) notContactOrAlias(name string) error {
 	if err := w.people(); err != nil {
 		return err
 	}
-	cs, err := loadContacts(w.sender.home)
+	cs, err := contact.Load(w.sender.home)
 	if err != nil {
 		return err
 	}
-	if _, ok := findContact(cs, name); ok {
+	if _, ok := contact.Find(cs, name); ok {
 		return fmt.Errorf("%q is a saved contact", name)
 	}
 	for _, a := range w.cfg.aliases {

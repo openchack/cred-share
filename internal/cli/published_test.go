@@ -14,6 +14,7 @@ import (
 
 	"golang.org/x/crypto/ssh"
 
+	"github.com/openchack/cred-share/v2/internal/contact"
 	"github.com/openchack/cred-share/v2/internal/keyring"
 	"github.com/openchack/cred-share/v2/internal/message"
 )
@@ -205,10 +206,10 @@ func TestOldAndNewContactLines(t *testing.T) {
 		t.Fatal(err)
 	}
 	text := "# cred-share saved contacts\nmakku " + key + "\nthakku " + ssh1 + " " + ssh1 + "\n"
-	if err := os.WriteFile(contactsPath(home), []byte(text), 0o600); err != nil {
+	if err := os.WriteFile(contact.Path(home), []byte(text), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	cs, err := loadContacts(home)
+	cs, err := contact.Load(home)
 	if err != nil || len(cs) != 2 || len(cs[0].Keys) != 1 || len(cs[1].Keys) != 2 {
 		t.Fatalf("contacts %+v, err %v", cs, err)
 	}

@@ -17,6 +17,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/openchack/cred-share/v2/internal/contact"
 	"github.com/openchack/cred-share/v2/internal/keyring"
 )
 
@@ -81,7 +82,7 @@ func (a *app) resolve(to string, acceptNew, aliases bool) (*recipients, error) {
 		}
 		return a.fromStore(cfg, store, user, acceptNew)
 	}
-	if validContactName(to) != nil {
+	if contact.ValidName(to) != nil {
 		_, _, err := keyring.ParseRecipient(to)
 		return nil, fmt.Errorf("invalid public key: %w", err)
 	}
@@ -105,11 +106,11 @@ func (a *app) resolve(to string, acceptNew, aliases bool) (*recipients, error) {
 // fromContacts finds a saved contact. Given cfg, a name that isn't saved
 // is looked up in the default store, unless that's local.
 func (a *app) fromContacts(name string, cfg *config, acceptNew bool) (*recipients, error) {
-	contacts, err := loadContacts(a.home)
+	contacts, err := contact.Load(a.home)
 	if err != nil {
 		return nil, fmt.Errorf("reading saved contacts: %w", err)
 	}
-	if c, ok := findContact(contacts, name); ok {
+	if c, ok := contact.Find(contacts, name); ok {
 		for _, k := range c.Keys {
 			if _, _, err := keyring.ParseRecipient(k); err != nil {
 				return nil, fmt.Errorf("saved contact %s: invalid public key: %w", name, err)
@@ -188,10 +189,10 @@ func (a *app) fromStore(cfg *config, store, user string, acceptNew bool) (*recip
 		return nil, err
 	}
 	old, seen := known[source]
-	changed := seen && !sameKeys(old, keys)
+	changed := seen && !contact.SameKeys(old, keys)
 	if changed {
 		fmt.Fprintf(a.errOut, "Warning: the SSH keys %s publishes changed since you last sent to them (fingerprint %s, now %s). That's expected if they added or replaced a key, but it could also mean someone else has taken over the account. If in doubt, check with them on a call.\n",
-			source, keysFingerprint(old), keysFingerprint(keys))
+			source, contact.KeysFingerprint(old), contact.KeysFingerprint(keys))
 		if !acceptNew {
 			if !a.tty {
 				return nil, fmt.Errorf("not sent, since %s's keys changed. If the new keys are right, run again with --accept-new-keys", source)
@@ -326,5 +327,5 @@ func saveKnownKeys(home string, known map[string][]string) error {
 	for _, source := range slices.Sorted(maps.Keys(known)) {
 		fmt.Fprintf(&b, "%s %s\n", source, strings.Join(known[source], " "))
 	}
-	return replaceFile(home, knownKeysFile, b.String())
+	return keyring.ReplaceFile(home, knownKeysFile, b.String())
 }

@@ -14,6 +14,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/openchack/cred-share/v2/internal/contact"
 	"github.com/openchack/cred-share/v2/internal/keyring"
 	"github.com/openchack/cred-share/v2/internal/message"
 	"github.com/openchack/cred-share/v2/internal/safefile"
@@ -289,7 +290,7 @@ func (a *app) deliver(p message.Payload, output string, printIt bool) int {
 			out = append(out, '\n')
 		}
 		return a.emit(out)
-	default: // typeFile
+	default: // message.TypeFile
 		return a.saveFile(p, output)
 	}
 }
@@ -397,7 +398,7 @@ func (a *app) send(args []string) int {
 		}
 	}
 	if *save != "" {
-		if err := validContactName(*save); err != nil {
+		if err := contact.ValidName(*save); err != nil {
 			return a.fail("%v", err)
 		}
 	}
@@ -432,14 +433,14 @@ func (a *app) send(args []string) int {
 	if err != nil {
 		return a.fail("%v", err)
 	}
-	contacts, err := loadContacts(a.home)
+	contacts, err := contact.Load(a.home)
 	if err != nil {
 		return a.fail("reading saved contacts: %v", err)
 	}
-	fp := keysFingerprint(rcpt.keys)
+	fp := contact.KeysFingerprint(rcpt.keys)
 	if *save != "" {
-		if c, ok := findContact(contacts, *save); ok && !sameKeys(c.Keys, rcpt.keys) {
-			return a.fail("%q is already saved with a different key (fingerprint %s; this key is %s). If their key really changed, remove it first: cred-share contacts rm %s", *save, c.fingerprint(), fp, *save)
+		if c, ok := contact.Find(contacts, *save); ok && !contact.SameKeys(c.Keys, rcpt.keys) {
+			return a.fail("%q is already saved with a different key (fingerprint %s; this key is %s). If their key really changed, remove it first: cred-share contacts rm %s", *save, c.Fingerprint(), fp, *save)
 		}
 	}
 	if *showFP {
@@ -504,8 +505,8 @@ func (a *app) send(args []string) int {
 		}
 	}
 	if *save != "" {
-		if _, ok := findContact(contacts, *save); !ok {
-			if err := saveContacts(a.home, append(contacts, contact{Name: *save, Keys: rcpt.keys})); err != nil {
+		if _, ok := contact.Find(contacts, *save); !ok {
+			if err := contact.Save(a.home, append(contacts, contact.Contact{Name: *save, Keys: rcpt.keys})); err != nil {
 				return a.fail("saving contact: %v", err)
 			}
 		}
@@ -517,7 +518,7 @@ func (a *app) send(args []string) int {
 
 // contacts lists saved contacts, or with "rm NAME" removes one.
 func (a *app) contacts(args []string) int {
-	cs, err := loadContacts(a.home)
+	cs, err := contact.Load(a.home)
 	if err != nil {
 		return a.fail("reading saved contacts: %v", err)
 	}
@@ -533,12 +534,12 @@ func (a *app) contacts(args []string) int {
 		}
 		var b strings.Builder
 		for _, c := range cs {
-			fmt.Fprintf(&b, "%-*s  %s  %s\n", width, c.Name, c.fingerprint(), strings.Join(c.Keys, " "))
+			fmt.Fprintf(&b, "%-*s  %s  %s\n", width, c.Name, c.Fingerprint(), strings.Join(c.Keys, " "))
 		}
 		return a.emit([]byte(b.String()))
 	case len(args) == 2 && args[0] == "rm":
 		name := args[1]
-		kept := make([]contact, 0, len(cs))
+		kept := make([]contact.Contact, 0, len(cs))
 		for _, c := range cs {
 			if c.Name != name {
 				kept = append(kept, c)
@@ -547,7 +548,7 @@ func (a *app) contacts(args []string) int {
 		if len(kept) == len(cs) {
 			return a.fail("no saved contact %q", name)
 		}
-		if err := saveContacts(a.home, kept); err != nil {
+		if err := contact.Save(a.home, kept); err != nil {
 			return a.fail("saving contacts: %v", err)
 		}
 		fmt.Fprintf(a.errOut, "Removed %s\n", name)
