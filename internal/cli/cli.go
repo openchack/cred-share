@@ -92,7 +92,7 @@ func (a *app) fail(format string, args ...any) int {
 // for more than a moment, nor failing it.
 func (a *app) run(args []string) int {
 	var notice chan string
-	if len(args) > 0 && args[0] != "update" && a.upd.due(a.home) {
+	if len(args) > 0 && !noUpdateCheck[args[0]] && a.upd.due(a.home) {
 		notice = make(chan string, 1)
 		go func() { notice <- a.upd.check(a.home) }()
 	}
@@ -108,6 +108,10 @@ func (a *app) run(args []string) int {
 	}
 	return code
 }
+
+// noUpdateCheck are the commands that never look for a new release: update
+// itself, and completion, which runs on every Tab press.
+var noUpdateCheck = map[string]bool{"update": true, completeCommand: true, "completion": true}
 
 func (a *app) dispatch(args []string) int {
 	if len(args) == 0 {
@@ -138,6 +142,10 @@ func (a *app) dispatch(args []string) int {
 		return a.mcp(args[1:])
 	case "update":
 		return a.update(args[1:])
+	case "completion":
+		return a.completion(args[1:])
+	case completeCommand:
+		return a.complete(args[1:])
 	default:
 		fmt.Fprintf(a.errOut, "Unknown command: %s\n\n", args[0])
 		a.helpTo(a.errOut)
@@ -163,16 +171,12 @@ func parseFlags(fs *flag.FlagSet, args []string) (code int, ok bool) {
 
 func (a *app) keygen(args []string) int {
 	fs := a.flags("keygen")
-	var force bool
-	fs.BoolVar(&force, "f", false, "replace the existing key pair")
-	fs.BoolVar(&force, "force", false, "replace the existing key pair")
-	pq := fs.Bool("pq", false, "make a post-quantum key (age1pq1..., 1,959 characters to share)")
-	showFP := fs.Bool("fingerprint", false, "also show the key's fingerprint, to compare with the other person on a call")
+	force, pq, showFP := keygenFlags(fs)
 	if code, ok := parseFlags(fs, args); !ok {
 		return code
 	}
 
-	id, err := keyring.Generate(a.home, force, *pq)
+	id, err := keyring.Generate(a.home, *force, *pq)
 	if errors.Is(err, keyring.ErrExists) {
 		return a.fail("a key pair already exists in %s. Use --force to replace it; messages sent to the old key can then no longer be read.", keyring.Dir(a.home))
 	}
@@ -189,11 +193,8 @@ func (a *app) keygen(args []string) int {
 
 func (a *app) receive(args []string) int {
 	fs := a.flags("receive")
-	output := fs.String("o", "", "where to save what's received, a text secret or a file (default for a file: the sender's file name, in the current directory)")
-	printIt := fs.Bool("print", false, "print a text secret even when output goes to a program, such as an AI agent")
-	once := fs.Bool("once", false, "make a one-time key: it opens one message, then is deleted")
-	pq := fs.Bool("pq", false, "with --once, make the one-time key post-quantum (age1pq1..., 1,959 characters to share)")
-	showFP := fs.Bool("fingerprint", false, "also show the key's fingerprint, to compare with the other person on a call")
+	f := receiveFlags(fs)
+	output, printIt, once, pq, showFP := f.output, f.printIt, f.once, f.pq, f.showFP
 	if code, ok := parseFlags(fs, args); !ok {
 		return code
 	}
@@ -377,13 +378,8 @@ func (a *app) saveFile(p message.Payload, dest string) int {
 
 func (a *app) send(args []string) int {
 	fs := a.flags("send")
-	kind := fs.String("type", "", "what to send: text or file (default text, or file when -file is given)")
-	file := fs.String("file", "", "path of the file to send (implies -type=file)")
-	to := fs.String("to", "", "the receiver's public key (age1...), a saved contact's name, or gh:USER or gl:USER for the SSH keys they publish on GitHub or GitLab; prompted for when omitted")
-	save := fs.String("save", "", "save the receiver's key under this name, to send with -to NAME next time")
-	acceptNew := fs.Bool("accept-new-keys", false, "use the keys a store such as GitHub publishes even if they changed since last time")
-	showFP := fs.Bool("fingerprint", false, "also show the key's fingerprint, to compare with the other person on a call")
-	tmplName := fs.String("template", "", "ask for the fields of a common secret: "+templateNames()+" (see cred-share templates)")
+	f := sendFlags(fs)
+	kind, file, to, save, acceptNew, showFP, tmplName := f.kind, f.file, f.to, f.save, f.acceptNew, f.showFP, f.template
 	if code, ok := parseFlags(fs, args); !ok {
 		return code
 	}
@@ -604,6 +600,9 @@ COMMANDS:
               never return a secret.
     update    Update to the latest release: downloaded builds are replaced,
               after checking them; other installs are told the command.
+    completion bash|zsh|fish
+              Print a script that completes commands, flags, saved
+              contacts and templates on Tab (cred-share completion --help).
     version   Print the version.
     help      Show this help.
 

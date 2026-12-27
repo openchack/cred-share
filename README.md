@@ -83,6 +83,19 @@ with `brew untap openchack/cred-share`, then the install command above.
 Already on 1.x? Upgrade the same way you installed. Version 2 can't read 1.x
 keys or messages, so both of you need it.
 
+### Tab completion
+
+Press Tab to complete commands, flags, saved contacts, aliases, key stores
+and templates: `cred-share send -to th<Tab>` becomes `cred-share send -to
+thakku`. Homebrew and the .deb and .rpm packages set it up for you. Otherwise,
+add it to your shell:
+
+```sh
+eval "$(cred-share completion bash)"     # bash: add to ~/.bashrc
+source <(cred-share completion zsh)      # zsh: add to ~/.zshrc, after compinit
+cred-share completion fish > ~/.config/fish/completions/cred-share.fish   # fish: run once
+```
+
 ### Verify a download
 
 Each release's checksums file is signed with [cosign](https://docs.sigstore.dev)
@@ -291,6 +304,7 @@ claude mcp add cred-share -- cred-share mcp
 | `config [init]` | print the key stores, default store and aliases in use; `init` writes the defaults to `~/.cred-share/config` |
 | `keygen` | `-f`, `--force` replace your key pair (messages sent to the old key become unreadable); `--pq` post-quantum; `--fingerprint` |
 | `update` | update to the latest release (a package manager's install is told its command) |
+| `completion bash\|zsh\|fish` | print a Tab completion script for your shell |
 | `version`, `help` | |
 
 ## With AI agents

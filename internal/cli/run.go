@@ -29,8 +29,7 @@ func (a *app) runCommand(args []string) int {
 	command := args[sep+1:]
 
 	fs := a.flags("run")
-	env := fs.String("env", "", "put a text secret in this environment variable")
-	fileEnv := fs.String("file-env", "", "save the secret to a temporary file and put its path in this environment variable")
+	env, fileEnv := runFlags(fs)
 	if code, ok := parseFlags(fs, args[:sep]); !ok {
 		return code
 	}
