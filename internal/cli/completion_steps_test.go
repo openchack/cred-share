@@ -78,7 +78,12 @@ func (w *world) completion() (values []string, descriptions map[string]string, d
 	return values, descriptions, directive
 }
 
-func list(s string) []string { return strings.Split(s, ", ") }
+func list(s string) []string {
+	if s == "" {
+		return nil
+	}
+	return strings.Split(s, ", ")
+}
 
 func (w *world) candidatesAre(want string) error {
 	got, _, _ := w.completion()

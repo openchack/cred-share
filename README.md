@@ -18,18 +18,18 @@ encrypted message. There is no server and no account.
 Thakku asks Makku for a password. The first time, Thakku sends a public key
 and Makku saves it. The next day only the encrypted message crosses the chat.
 
-<img src="docs/demo.svg" width="880" alt="A chat between Thakku and Makku above their two terminals. Thakku asks Makku for the staging DB password, and Makku suggests cred-share. Thakku runs cred-share receive and posts the public key in the chat; Makku says they're encrypting it so only Thakku's private key can open it, runs cred-share send -save thakku, types the password, and posts the encrypted message, which Thakku pastes into the waiting terminal to see the password. The next day Thakku asks for the orders service's staging .env file: Makku runs cred-share send -to thakku -file, with no key to ask for since it was saved, and Thakku saves the file with cred-share receive. Only a public key and encrypted messages ever cross the chat.">
+<img src="docs/demo.svg" width="880" alt="A chat between Thakku and Makku above their two terminals. Thakku asks Makku for the staging DB password, and Makku suggests cred-share. Thakku runs cred-share receive and posts the public key in the chat; Makku says they're encrypting it so only Thakku's private key can open it, runs cred-share send --save thakku, types the password, and posts the encrypted message, which Thakku pastes into the waiting terminal to see the password. The next day Thakku asks for the orders service's staging .env file: Makku runs cred-share send thakku -f, with no key to ask for since it was saved, and Thakku saves the file with cred-share receive. Only a public key and encrypted messages ever cross the chat.">
 
 - **Text or files, any size:** typed secrets are hidden as you type, and
-  `-file` sends a file. Received files are readable only by you and never
+  `-f` sends a file. Received files are readable only by you and never
   overwrite anything.
 - **Built on [age](https://age-encryption.org):** X25519 and
   ChaCha20-Poly1305. The secret, its type and the file name are encrypted and
   authenticated together, so a damaged or altered message is rejected.
-- **Saved contacts:** `-save thakku` keeps the receiver's key, so next time
-  `cred-share send -to thakku` is enough and they don't send their key again.
+- **Saved contacts:** `--save thakku` keeps the receiver's key, so next time
+  `cred-share send thakku` is enough and they don't send their key again.
   A saved name never switches to a different key.
-- **GitHub and GitLab keys:** `-to gh:thakku` encrypts to the SSH keys
+- **GitHub and GitLab keys:** `cred-share send gh:thakku` encrypts to the SSH keys
   Thakku already publishes on GitHub, so they don't have to send a key first.
 
 cred-share is by [openchack](https://openchack.com/), a sack of open-source
@@ -86,8 +86,7 @@ keys or messages, so both of you need it.
 ### Tab completion
 
 Press Tab to complete commands, flags, saved contacts, aliases, key stores
-and templates: `cred-share send -to th<Tab>` becomes `cred-share send -to
-thakku`. Homebrew and the .deb and .rpm packages set it up for you. Otherwise,
+and templates: `cred-share send th<Tab>` becomes `cred-share send thakku`. Homebrew and the .deb and .rpm packages set it up for you. Otherwise,
 add it to your shell:
 
 ```sh
@@ -128,7 +127,7 @@ paste back the message they return. You can also decrypt later:
 
 ```sh
 cred-share receive cs1.YWdl…            # text is printed
-cred-share receive -o creds.json cs1.…  # a file, or text, is saved here
+cred-share receive cs1.… -o creds.json  # a file, or text, is saved here
 pbpaste | cred-share receive > secret    # piped in: only the secret is printed
 ```
 
@@ -145,8 +144,8 @@ output (the agent's model, its transcript, a log) would see it. Save it with
 
 ```sh
 cred-share send                          # paste the key, type the secret (hidden)
-cred-share send -to age1… -file .env     # send a file
-pbpaste | cred-share send -to age1…      # secret from a pipe, multi-line is fine
+cred-share send age1… -f .env            # send a file
+pbpaste | cred-share send age1…          # secret from a pipe, multi-line is fine
 ```
 
 It prints a single-line message starting with `cs1.`. Send that to the
@@ -187,15 +186,17 @@ later can send to either kind of key.
 Save the receiver's key the first time, and they won't need to send it again:
 
 ```sh
-cred-share send -to age1… -save thakku   # send, and save the key as thakku
-cred-share send -to thakku               # next time: send by name
-cred-share contacts                     # saved names, with fingerprints
+cred-share send age1… --save thakku      # send, and save the key as thakku
+cred-share send thakku                   # next time: send by name
+cred-share contacts add makku age1…      # or save a key without sending
+cred-share contacts add makku gh:makku   # or someone's GitHub keys
+cred-share contacts                      # saved names, with fingerprints
 cred-share contacts rm thakku            # forget one
 ```
 
 Saved contacts live in `~/.cred-share/contacts`, readable only by you. A
 saved name never switches to a different key: if someone's key really
-changed, remove the name and save it again.
+changed, replace it with `cred-share contacts add NAME KEY --force`.
 
 **Send to someone's GitHub or GitLab keys**
 
@@ -203,10 +204,10 @@ GitHub and GitLab publish each user's SSH public keys. cred-share can
 encrypt to those, so the receiver doesn't have to send you a key first:
 
 ```sh
-cred-share send -to gh:thakku                    # https://github.com/thakku.keys
-cred-share send -to gl:thakku                    # https://gitlab.com/thakku.keys
-cred-share send -to gl:thakku@git.example.com    # a self-hosted GitLab
-cred-share send -to gh:thakku -save thakku       # and save the keys as thakku
+cred-share send gh:thakku                    # https://github.com/thakku.keys
+cred-share send gl:thakku                    # https://gitlab.com/thakku.keys
+cred-share send gl:thakku@git.example.com    # a self-hosted GitLab
+cred-share send gh:thakku --save thakku      # and save the keys as thakku
 ```
 
 The message is encrypted to each of their `ssh-ed25519` and `ssh-rsa` keys.
@@ -226,7 +227,7 @@ secret that needs more, use a cred-share key.
 
 `gh` and `gl` are key stores: a URL with `{user}` in it. You can point them
 at your own GitHub Enterprise or GitLab, add stores, choose what a bare name
-like `-to thakku` means, and add aliases, in `~/.cred-share/config`:
+like `cred-share send thakku` means, and add aliases, in `~/.cred-share/config`:
 
 ```sh
 cred-share config        # print the settings in use
@@ -245,7 +246,7 @@ work = "https://git.example.com/{user}.keys"
 thakku = "gh:thakku-dev"
 ```
 
-`-to X` is looked up in this order: `STORE:USER` (such as `gh:thakku`, or
+The receiver `X` in `cred-share send X` is looked up in this order: `STORE:USER` (such as `gh:thakku`, or
 `local:thakku` for a saved contact), an alias, a saved contact, and last
 `default_store:X`. The default store is `local`, your saved contacts, so a
 typo in a name never encrypts to a stranger's keys. Set
@@ -254,13 +255,13 @@ and can't be changed. Store URLs must be `https`.
 
 **Sending a database login, an API key or similar**
 
-`-template` asks for the fields of a common kind of secret one by one and
+`-t` (`--template`) asks for the fields of a common kind of secret one by one and
 sends them together, labelled. Every field is optional; press Enter to skip
 one. Passwords, keys and tokens are hidden as you type them.
 
 ```sh
-cred-share send -to thakku -template db   # DB URL, host, port, database, username, password
-cred-share templates                      # db, userpass, api, aws, oauth, ssh, with their fields
+cred-share send thakku -t db   # DB URL, host, port, database, username, password
+cred-share templates           # db, userpass, api, aws, oauth, ssh, with their fields
 ```
 
 The receiver sees one line per field, such as `Password: …`.
@@ -272,7 +273,7 @@ environment, without printing it or keeping it. That suits AI agents and
 scripts:
 
 ```sh
-cred-share run --env DB_PASSWORD cs1.… -- ./migrate      # a text secret, in a variable
+cred-share run cs1.… -e DB_PASSWORD -- ./migrate      # a text secret, in a variable
 cred-share run --file-env CREDS cs1.… -- ./deploy        # a file, as a temporary file's path
 ```
 
@@ -295,17 +296,22 @@ claude mcp add cred-share -- cred-share mcp
 
 | Command | Options |
 | --- | --- |
-| `receive [MESSAGE]` | `-o PATH` where to save a received file or text secret; `--print` print a text secret even into a pipe; `--once` use a one-time key; `--fingerprint` show the key's fingerprint |
-| `send` | `-to KEY\|NAME\|gh:USER\|gl:USER` receiver's public key, saved name, or the SSH keys they publish; `-save NAME` save the key; `--accept-new-keys` use published keys that changed; `-file PATH` send a file; `-type text\|file`; `-template NAME` ask for a common secret's fields; `--fingerprint` show the key's fingerprint |
-| `templates` | list the templates for `send -template`, with their fields |
-| `run [MESSAGE] -- COMMAND` | `--env NAME` pass a text secret in a variable; `--file-env NAME` pass a file as a temporary file's path |
+| `receive [MESSAGE]` | `-o`, `--output PATH` where to save a received file or text secret; `--print` print a text secret even into a pipe; `--once` use a one-time key; `--fingerprint` show the key's fingerprint |
+| `send [RECEIVER]` | RECEIVER is a public key, a saved name, an alias, or `gh:USER`/`gl:USER` for the SSH keys they publish; `-f`, `--file PATH` send a file; `-t`, `--template NAME` ask for a common secret's fields; `--save NAME` save the key; `--accept-new-keys` use published keys that changed; `--fingerprint` show the key's fingerprint |
+| `templates` | list the templates for `send -t`, with their fields |
+| `run [MESSAGE] -- COMMAND` | `-e`, `--env NAME` pass a text secret in a variable; `--file-env NAME` pass a file as a temporary file's path |
 | `mcp` | run as an MCP server for AI agents: tools `public_key`, `receive`, `send`, which never return a secret |
-| `contacts [rm NAME]` | list saved contacts, or remove one |
-| `config [init]` | print the key stores, default store and aliases in use; `init` writes the defaults to `~/.cred-share/config` |
+| `contacts [list \| add NAME KEY \| rm NAME]` | list saved contacts, save one (KEY is a public key or `gh:USER`/`gl:USER`; `--force` replaces a saved key), or remove one |
+| `config [view \| init]` | print the key stores, default store and aliases in use; `init` writes the defaults to `~/.cred-share/config` |
 | `keygen` | `-f`, `--force` replace your key pair (messages sent to the old key become unreadable); `--pq` post-quantum; `--fingerprint` |
 | `update` | update to the latest release (a package manager's install is told its command) |
 | `completion bash\|zsh\|fish` | print a Tab completion script for your shell |
 | `version`, `help` | |
+
+Flags work before or after arguments, long flags take two dashes
+(`--file`), and `--flag=value` works too. Every command has `--help`. The
+single-dash forms from before (`-to`, `-file`, `-template`, `-save`) still
+work, so old scripts keep running.
 
 ## With AI agents
 
@@ -318,12 +324,12 @@ or take one from it, without the secret ever being in that output:
 # A one-time key to give the sender
 cred-share receive --once
 # The secret goes to a file, not the output
-cred-share receive -o db-password.txt cs1.…
+cred-share receive cs1.… -o db-password.txt
 # Or straight into a command's environment
-cred-share run --env DB_PASSWORD cs1.… -- ./migrate
+cred-share run cs1.… -e DB_PASSWORD -- ./migrate
 # Make a secret without seeing it, and send it
 openssl rand -base64 32 > token.txt
-cred-share send -to thakku -file token.txt
+cred-share send thakku -f token.txt
 ```
 
 With output to a pipe, as an agent reads it, `receive` won't print a text
@@ -349,15 +355,15 @@ the chat: whatever you print goes into your context and the transcript.
 
 - Receive: run `cred-share receive --once` and give the user the public key
   it prints, to pass to the sender. When the `cs1.` message comes back, run
-  `cred-share receive -o PATH MESSAGE` to save the secret to a file readable
-  only by the user, or `cred-share run --env NAME MESSAGE -- COMMAND` to hand
+  `cred-share receive MESSAGE -o PATH` to save the secret to a file readable
+  only by the user, or `cred-share run MESSAGE -e NAME -- COMMAND` to hand
   it straight to the command that needs it. Pass the path or the variable on;
   don't read the secret.
 - Send: write the secret to a file without printing it, then run
-  `cred-share send -to NAME -file PATH` (or `cred-share send -to NAME < PATH`
-  to send its contents as text), and give the user the `cs1.` message.
-  `-to gh:USER` or `-to gl:USER` sends to the SSH keys someone publishes on
-  GitHub or GitLab.
+  `cred-share send NAME -f PATH` (or `cred-share send NAME < PATH` to send
+  its contents as text), and give the user the `cs1.` message.
+  `cred-share send gh:USER` or `gl:USER` sends to the SSH keys someone
+  publishes on GitHub or GitLab.
 - Use these non-interactive forms; don't run bare `cred-share receive` or
   `cred-share send`, which wait for input you can't type.
 ```

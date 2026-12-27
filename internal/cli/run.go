@@ -15,22 +15,24 @@ import (
 	"github.com/openchack/cred-share/v2/internal/safefile"
 )
 
-const runUsage = "usage: cred-share run (--env NAME | --file-env NAME) [MESSAGE] -- COMMAND [ARGS...]"
+const runUsage = "usage: cred-share run [MESSAGE] (-e NAME | --file-env NAME) -- COMMAND [ARGS...]"
 
 // runCommand decrypts a message and runs a command with the secret in its
 // environment, so the secret is used without being printed or kept: a
 // text secret as a variable's value, a file as the path of a temporary
 // file, readable only by the receiver and removed when the command ends.
 func (a *app) runCommand(args []string) int {
+	fs := a.flags("run")
+	env, fileEnv := runFlags(fs)
 	sep := slices.Index(args, "--")
 	if sep < 0 || sep == len(args)-1 {
+		if code, ok := a.parseFlags(fs, args); !ok {
+			return code // --help, or a bad flag
+		}
 		return a.fail("%s", runUsage)
 	}
 	command := args[sep+1:]
-
-	fs := a.flags("run")
-	env, fileEnv := runFlags(fs)
-	if code, ok := parseFlags(fs, args[:sep]); !ok {
+	if code, ok := a.parseFlags(fs, args[:sep]); !ok {
 		return code
 	}
 	name := *env + *fileEnv

@@ -29,7 +29,7 @@ func TestTemplateHidesSecretFields(t *testing.T) {
 func TestTemplateRefusesFiles(t *testing.T) {
 	for _, args := range [][]string{{"-file", "x"}, {"-type", "file"}} {
 		r := runCLI(t, t.TempDir(), "", append([]string{"send", "-template", "db"}, args...)...)
-		if r.code == 0 || !strings.Contains(r.stderr, "can't be used with -file") {
+		if r.code == 0 || !strings.Contains(r.stderr, "can't be used with --file") {
 			t.Errorf("%v: %d %s", args, r.code, r.stderr)
 		}
 	}

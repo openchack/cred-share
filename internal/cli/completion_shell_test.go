@@ -116,7 +116,7 @@ func TestBashCompletionScript(t *testing.T) {
 		want  []string
 	}{
 		{"command", `rec`, []string{"receive"}},
-		{"flag", `send -tem`, []string{"-template"}},
+		{"flag", `send --tem`, []string{"--template"}},
 		{"saved contact", `send -to th`, []string{"thakku"}},
 		// bash splits "-to=th" into "-to", "=", "th".
 		{"saved contact after =", `send -to = th`, []string{"thakku"}},

@@ -63,14 +63,14 @@ func (t template) labels() string {
 // templates lists the templates with their fields.
 func (a *app) templates(args []string) int {
 	fs := a.flags("templates")
-	if code, ok := parseFlags(fs, args); !ok {
+	if code, ok := a.parseFlags(fs, args); !ok {
 		return code
 	}
 	var b strings.Builder
 	for _, t := range templates {
 		fmt.Fprintf(&b, "%-9s %s\n", t.Name, t.labels())
 	}
-	b.WriteString("\nSend one with: cred-share send -template NAME. Every field is optional.\n")
+	b.WriteString("\nSend one with: cred-share send RECEIVER -t NAME. Every field is optional.\n")
 	return a.emit([]byte(b.String()))
 }
 

@@ -49,3 +49,13 @@ Feature: Send to a receiver's GitHub or GitLab SSH keys
   Scenario: Unknown user or no network
     When Makku runs "cred-share send -to gh:no-such-user"
     Then Makku sees a clear error and no message is made
+
+  Scenario: The published keys as the receiver argument
+    When Makku runs "cred-share send gh:thakku" with the secret "correct-horse-battery-staple"
+    Then Makku gets a cs1. message
+    And cred-share read the keys from "https://github.com/thakku.keys"
+
+  Scenario: Add a contact from the published keys
+    When Makku runs "cred-share contacts add thakku gh:thakku"
+    Then Thakku's published keys are saved as the contact "thakku"
+    And next time "cred-share send -to thakku" needs no network

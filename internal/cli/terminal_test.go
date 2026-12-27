@@ -136,9 +136,9 @@ func TestRefusals(t *testing.T) {
 		{"no file path", "\n", []string{"send", "-to", key, "-type", "file"}, 1, "file path is required"},
 		{"missing file", "", []string{"send", "-to", key, "-file", "nope.txt"}, 1, "reading file"},
 		{"bad -save name", "x", []string{"send", "-to", key, "-save", "two words"}, 1, "contact name"},
-		{"unknown send flag", "", []string{"send", "-bogus"}, 2, "flag provided but not defined"},
-		{"unknown receive flag", "", []string{"receive", "-bogus"}, 2, "flag provided but not defined"},
-		{"unknown keygen flag", "", []string{"keygen", "-bogus"}, 2, "flag provided but not defined"},
+		{"unknown send flag", "", []string{"send", "-bogus"}, 2, "unknown flag: --bogus"},
+		{"unknown receive flag", "", []string{"receive", "--bogus"}, 2, "unknown flag: --bogus"},
+		{"unknown keygen flag", "", []string{"keygen", "-x"}, 2, "unknown shorthand flag: 'x'"},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -152,8 +152,8 @@ func TestRefusals(t *testing.T) {
 
 func TestFlagHelpIsNotAnError(t *testing.T) {
 	for _, cmd := range []string{"send", "receive", "keygen"} {
-		if r := runCLI(t, t.TempDir(), "", cmd, "-h"); r.code != 0 || !strings.Contains(r.stderr, "Usage of "+cmd) {
-			t.Errorf("%s -h: code %d, stderr %q", cmd, r.code, r.stderr)
+		if r := runCLI(t, t.TempDir(), "", cmd, "-h"); r.code != 0 || !strings.Contains(r.stdout, "Usage:\n  cred-share "+cmd) {
+			t.Errorf("%s -h: code %d, stdout %q", cmd, r.code, r.stdout)
 		}
 	}
 }
@@ -165,7 +165,7 @@ func TestVersionAndHelpAliases(t *testing.T) {
 		}
 	}
 	for _, args := range [][]string{{}, {"help"}, {"-h"}, {"--help"}} {
-		if r := runCLI(t, t.TempDir(), "", args...); r.code != 0 || !strings.Contains(r.stdout, "contacts [rm NAME]") {
+		if r := runCLI(t, t.TempDir(), "", args...); r.code != 0 || !strings.Contains(r.stdout, "contacts    list, add or remove saved contacts") {
 			t.Errorf("%v: code %d, help missing contacts", args, r.code)
 		}
 	}

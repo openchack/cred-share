@@ -523,7 +523,7 @@ func (w *world) runs(who, command string) error {
 	case "send the secret hunter2":
 		w.run(p, w.key+"\nhunter2", "send")
 	default:
-		w.run(p, "", strings.Fields(command)...)
+		w.run(p, "", w.commandWords(command)...)
 	}
 	return nil
 }
@@ -628,4 +628,5 @@ func InitializeScenario(sc *godog.ScenarioContext) {
 	initOnceSteps(sc, w)
 	initPublishedKeySteps(sc, w)
 	initCompletionSteps(sc, w)
+	initKubectlSteps(sc, w)
 }

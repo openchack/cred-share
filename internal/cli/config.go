@@ -34,11 +34,11 @@ func configPath(home string) string { return filepath.Join(keyring.Dir(home), co
 // defaults.
 const defaultConfig = `# cred-share config. Run "cred-share config" to see the settings in use.
 
-# Store used for a bare name like "-to thakku". "local" is the built-in
+# Store used for a bare name like "send thakku". "local" is the built-in
 # store of saved contacts (cred-share contacts): nothing is fetched.
 default_store = "local"
 
-# Where "-to STORE:USER" reads USER's SSH public keys.
+# Where "send STORE:USER" reads USER's SSH public keys.
 # {user} is replaced by the name after "store:".
 [stores]
 gh = "https://github.com/{user}.keys"
@@ -251,9 +251,14 @@ func (c *config) String() string {
 // config prints the settings in use, or with "init" writes the defaults to
 // the config file for editing.
 func (a *app) config(args []string) int {
+	flags := a.flags("config")
+	if code, ok := a.parseFlags(flags, args); !ok {
+		return code
+	}
+	args = flags.Args()
 	path := configPath(a.home)
 	switch {
-	case len(args) == 0:
+	case len(args) == 0 || len(args) == 1 && args[0] == "view":
 		c, found, err := loadConfig(a.home)
 		if err != nil {
 			return a.fail("%v", err)
@@ -278,6 +283,6 @@ func (a *app) config(args []string) int {
 		fmt.Fprintf(a.errOut, "Wrote the defaults to %s (readable only by you). Edit it to add stores, a default store or aliases.\n", path)
 		return 0
 	default:
-		return a.fail("usage: cred-share config [init]")
+		return a.fail("usage: cred-share config [view | init]")
 	}
 }

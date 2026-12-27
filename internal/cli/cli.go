@@ -4,7 +4,6 @@ import (
 	"bufio"
 	"bytes"
 	"errors"
-	"flag"
 	"fmt"
 	"io"
 	"io/fs"
@@ -153,26 +152,10 @@ func (a *app) dispatch(args []string) int {
 	}
 }
 
-func (a *app) flags(name string) *flag.FlagSet {
-	fs := flag.NewFlagSet(name, flag.ContinueOnError)
-	fs.SetOutput(a.errOut)
-	return fs
-}
-
-func parseFlags(fs *flag.FlagSet, args []string) (code int, ok bool) {
-	if err := fs.Parse(args); err != nil {
-		if errors.Is(err, flag.ErrHelp) {
-			return 0, false
-		}
-		return 2, false
-	}
-	return 0, true
-}
-
 func (a *app) keygen(args []string) int {
 	fs := a.flags("keygen")
 	force, pq, showFP := keygenFlags(fs)
-	if code, ok := parseFlags(fs, args); !ok {
+	if code, ok := a.parseFlags(fs, args); !ok {
 		return code
 	}
 
@@ -195,7 +178,7 @@ func (a *app) receive(args []string) int {
 	fs := a.flags("receive")
 	f := receiveFlags(fs)
 	output, printIt, once, pq, showFP := f.output, f.printIt, f.once, f.pq, f.showFP
-	if code, ok := parseFlags(fs, args); !ok {
+	if code, ok := a.parseFlags(fs, args); !ok {
 		return code
 	}
 	if *once {
@@ -380,8 +363,16 @@ func (a *app) send(args []string) int {
 	fs := a.flags("send")
 	f := sendFlags(fs)
 	kind, file, to, save, acceptNew, showFP, tmplName := f.kind, f.file, f.to, f.save, f.acceptNew, f.showFP, f.template
-	if code, ok := parseFlags(fs, args); !ok {
+	if code, ok := a.parseFlags(fs, args); !ok {
 		return code
+	}
+	switch rest := fs.Args(); {
+	case len(rest) > 1:
+		return a.usageError(fmt.Sprintf("send takes one receiver, not %d: %s", len(rest), strings.Join(rest, " ")))
+	case len(rest) == 1 && *to != "":
+		return a.usageError("give the receiver once: as an argument or with --to")
+	case len(rest) == 1:
+		*to = rest[0]
 	}
 	var tmpl template
 	if *tmplName != "" {
@@ -390,7 +381,7 @@ func (a *app) send(args []string) int {
 			return a.fail("unknown template %q. There are: %s", *tmplName, templateNames())
 		}
 		if *file != "" || *kind == message.TypeFile {
-			return a.fail("-template sends text fields; it can't be used with -file or -type file")
+			return a.fail("--template sends text fields; it can't be used with --file")
 		}
 	}
 	if *save != "" {
@@ -405,7 +396,7 @@ func (a *app) send(args []string) int {
 	case *kind == "":
 		*kind = message.TypeText
 	case *kind != message.TypeText && *kind != message.TypeFile:
-		return a.fail("-type must be text or file, not %q", *kind)
+		return a.fail("--type must be text or file, not %q", *kind)
 	}
 
 	key := strings.TrimSpace(*to)
@@ -506,33 +497,29 @@ func (a *app) send(args []string) int {
 				return a.fail("saving contact: %v", err)
 			}
 		}
-		fmt.Fprintf(a.errOut, "Saved as %s. Next time: cred-share send -to %s\n", *save, *save)
+		fmt.Fprintf(a.errOut, "Saved as %s. Next time: cred-share send %s\n", *save, *save)
 	}
 	fmt.Fprintln(a.errOut, "Send this message to the receiver:")
 	return a.emitLine(msg)
 }
 
-// contacts lists saved contacts, or with "rm NAME" removes one.
+// contacts lists saved contacts, adds one, or removes one.
 func (a *app) contacts(args []string) int {
+	fs := a.flags("contacts")
+	force, acceptNew := contactsFlags(fs)
+	if code, ok := a.parseFlags(fs, args); !ok {
+		return code
+	}
+	args = fs.Args()
 	cs, err := contact.Load(a.home)
 	if err != nil {
 		return a.fail("reading saved contacts: %v", err)
 	}
 	switch {
-	case len(args) == 0:
-		if len(cs) == 0 {
-			fmt.Fprintln(a.errOut, "No saved contacts. Save one while sending: cred-share send -to age1... -save NAME")
-			return 0
-		}
-		width := 0
-		for _, c := range cs {
-			width = max(width, len(c.Name))
-		}
-		var b strings.Builder
-		for _, c := range cs {
-			fmt.Fprintf(&b, "%-*s  %s  %s\n", width, c.Name, c.Fingerprint(), strings.Join(c.Keys, " "))
-		}
-		return a.emit([]byte(b.String()))
+	case len(args) == 0 || len(args) == 1 && args[0] == "list":
+		return a.listContacts(cs)
+	case len(args) == 3 && args[0] == "add":
+		return a.addContact(cs, args[1], args[2], *force, *acceptNew)
 	case len(args) == 2 && args[0] == "rm":
 		name := args[1]
 		kept := make([]contact.Contact, 0, len(cs))
@@ -550,79 +537,64 @@ func (a *app) contacts(args []string) int {
 		fmt.Fprintf(a.errOut, "Removed %s\n", name)
 		return 0
 	default:
-		return a.fail("usage: cred-share contacts [rm NAME]")
+		return a.usageError("usage: " + commandDocs["contacts"].usage + ". See 'cred-share contacts --help'.")
 	}
 }
 
-func (a *app) help() { a.helpTo(a.out) }
+func (a *app) listContacts(cs []contact.Contact) int {
+	if len(cs) == 0 {
+		fmt.Fprintln(a.errOut, "No saved contacts. Add one: cred-share contacts add NAME KEY, or while sending: cred-share send KEY --save NAME")
+		return 0
+	}
+	width := 0
+	for _, c := range cs {
+		width = max(width, len(c.Name))
+	}
+	var b strings.Builder
+	for _, c := range cs {
+		fmt.Fprintf(&b, "%-*s  %s  %s\n", width, c.Name, c.Fingerprint(), strings.Join(c.Keys, " "))
+	}
+	return a.emit([]byte(b.String()))
+}
 
-func (a *app) helpTo(w io.Writer) {
-	fmt.Fprint(w, `cred-share - share a secret over chat or email, encrypted to the receiver
-
-USAGE:
-    cred-share <command> [options]
-
-COMMANDS:
-    receive [-o PATH] [--print] [--once [--pq]] [MESSAGE]
-              Without MESSAGE: print your public key, then wait for the
-              sender's message. With MESSAGE: decrypt it. Text is printed,
-              or saved with -o; a file is saved (never over an existing
-              file). When output goes to a program (an AI agent reading
-              it), text is only printed with --print. --once makes a
-              one-time key, deleted once it has opened a message; --pq
-              makes it post-quantum.
-    send [-to KEY|NAME|gh:USER|gl:USER] [-save NAME] [-type text|file]
-         [-file PATH] [-template NAME] [--accept-new-keys]
-              Encrypt a secret, or a file, to the receiver's public key and
-              print a one-line message to send back to them. -save NAME
-              keeps their key, so next time -to NAME is enough. -template
-              asks for the fields of a common secret, such as db. -to
-              gh:USER or gl:USER encrypts to the SSH keys they publish on
-              GitHub or GitLab; if those change, it asks first.
-    templates List the templates for send -template, with their fields.
-    run (--env NAME | --file-env NAME) [MESSAGE] -- COMMAND [ARGS...]
-              Decrypt MESSAGE and run COMMAND with the secret in the
-              variable NAME (--env), or a file's in a temporary file whose
-              path is in NAME (--file-env), removed when COMMAND ends. The
-              secret is never printed: for AI agents and scripts.
-    contacts [rm NAME]
-              List saved contacts with their fingerprints, or remove one.
-    config [init]
-              Print the key stores (gh, gl), the default store and aliases
-              in use. init writes the defaults to ~/.cred-share/config, to
-              edit.
-    keygen [-f|--force] [--pq]
-              Generate your key pair (done for you on first receive).
-              --force replaces it. --pq makes it post-quantum (age1pq1...,
-              1,959 characters to share, against 62).
-    mcp       Run as an MCP server, for AI agents: tools that get a public
-              key, save a received secret to a file, or send a file, and
-              never return a secret.
-    update    Update to the latest release: downloaded builds are replaced,
-              after checking them; other installs are told the command.
-    completion bash|zsh|fish
-              Print a script that completes commands, flags, saved
-              contacts and templates on Tab (cred-share completion --help).
-    version   Print the version.
-    help      Show this help.
-
-EXAMPLES:
-    cred-share receive                      # receiver: share the key it prints
-    cred-share send                         # sender: paste the key, type the secret
-    cred-share send -to age1... -save thakku # and save their key as thakku
-    cred-share send -to thakku               # next time: no key needed
-    cred-share send -to gh:thakku            # to thakku's SSH keys on GitHub
-    cred-share send -to age1... -file .env
-    cred-share send -to thakku -template db  # asks for DB URL, host, ...
-    pbpaste | cred-share send -to age1...
-    cred-share receive cs1.YWdlLWVuY3J5...  # receiver: decrypt
-
-Keys live in ~/.cred-share. To check no one in the chat swapped the key,
-add --fingerprint to receive and send, and compare the two on a call.
-Where gh:, gl: and a bare name look for keys is set in ~/.cred-share/config:
-see cred-share config.
-
-Once a week, a command run in a terminal also checks for a newer release.
-Set CRED_SHARE_NO_UPDATE_CHECK=1 to turn that off.
-`)
+// addContact saves key, a public key or a store's published keys, as
+// name. A name already saved keeps its key unless force is set.
+func (a *app) addContact(cs []contact.Contact, name, key string, force, acceptNew bool) int {
+	if err := contact.ValidName(name); err != nil {
+		return a.fail("%v", err)
+	}
+	if contact.ValidName(key) == nil {
+		// A bare name would be looked up as a saved contact or an alias:
+		// not a key to save.
+		return a.fail("invalid public key %q: give a public key (age1...), or gh:USER or gl:USER for the SSH keys they publish", key)
+	}
+	rcpt, err := a.resolveTo(key, acceptNew)
+	if err != nil {
+		return a.fail("%v", err)
+	}
+	fp := contact.KeysFingerprint(rcpt.keys)
+	kept := make([]contact.Contact, 0, len(cs)+1)
+	for _, c := range cs {
+		if c.Name != name {
+			kept = append(kept, c)
+			continue
+		}
+		if contact.SameKeys(c.Keys, rcpt.keys) {
+			fmt.Fprintf(a.errOut, "%s is already saved with this key (fingerprint %s)\n", name, fp)
+			return 0
+		}
+		if !force {
+			return a.fail("a contact named %s already exists: remove it first, or use --force to replace its key (fingerprint %s; this key is %s)", name, c.Fingerprint(), fp)
+		}
+	}
+	if rcpt.pin != nil {
+		if err := rcpt.pin(); err != nil {
+			fmt.Fprintf(a.errOut, "Couldn't remember %s's keys, to warn if they change: %v\n", rcpt.source, err)
+		}
+	}
+	if err := contact.Save(a.home, append(kept, contact.Contact{Name: name, Keys: rcpt.keys})); err != nil {
+		return a.fail("saving contact: %v", err)
+	}
+	fmt.Fprintf(a.errOut, "Saved %s (fingerprint %s). Send to them with: cred-share send %s\n", name, fp, name)
+	return 0
 }
