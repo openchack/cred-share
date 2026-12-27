@@ -158,6 +158,19 @@ Saved contacts live in `~/.cred-share/contacts`, readable only by you. A
 saved name never switches to a different key: if someone's key really
 changed, remove the name and save it again.
 
+**Sending a database login, an API key or similar**
+
+`-template` asks for the fields of a common kind of secret one by one and
+sends them together, labelled. Every field is optional; press Enter to skip
+one. Passwords, keys and tokens are hidden as you type them.
+
+```sh
+cred-share send -to thakku -template db   # DB URL, host, port, database, username, password
+cred-share templates                      # db, userpass, api, aws, oauth, ssh, with their fields
+```
+
+The receiver sees one line per field, such as `Password: …`.
+
 **Check the fingerprint.** `send` shows the fingerprint of the key it
 encrypts to, and `receive` shows the fingerprint of yours. Compare them over a
 second channel (a call, in person). If someone in the chat swapped in their
@@ -168,7 +181,8 @@ own key, the fingerprints won't match.
 | Command | Options |
 | --- | --- |
 | `receive [MESSAGE]` | `-o PATH` where to save a received file or text secret; `--print` print a text secret even into a pipe |
-| `send` | `-to KEY\|NAME` receiver's public key or saved name; `-save NAME` save the key; `-file PATH` send a file; `-type text\|file` |
+| `send` | `-to KEY\|NAME` receiver's public key or saved name; `-save NAME` save the key; `-file PATH` send a file; `-type text\|file`; `-template NAME` ask for a common secret's fields |
+| `templates` | list the templates for `send -template`, with their fields |
 | `contacts [rm NAME]` | list saved contacts, or remove one |
 | `keygen` | `-f`, `--force` replace your key pair (messages sent to the old key become unreadable) |
 | `update` | update to the latest release (a package manager's install is told its command) |
