@@ -229,6 +229,57 @@ own key, the fingerprints won't match.
 | `update` | update to the latest release (a package manager's install is told its command) |
 | `version`, `help` | |
 
+## With AI agents
+
+An AI coding agent (Claude Code, Codex, Cursor and others) reads the output of
+every command it runs, and that output goes into the model's context, the
+transcript and the provider's logs. cred-share can hand a secret to an agent,
+or take one from it, without the secret ever being in that output:
+
+```sh
+cred-share receive --once                                  # a one-time key to give the sender
+cred-share receive -o db-password.txt cs1.…                # the secret goes to a file, not the output
+cred-share run --env DB_PASSWORD cs1.… -- ./migrate        # or straight into a command's environment
+openssl rand -base64 32 > token.txt                        # an agent makes a secret, unseen,
+cred-share send -to thakku -file token.txt                 # and sends it
+```
+
+With output to a pipe, as an agent reads it, `receive` won't print a text
+secret unless you add `--print`. For agents that use MCP, `cred-share mcp`
+gives the same through tools that never return a secret.
+
+**What it protects, and what it doesn't.** The chat, the agent's transcript
+and its logs only ever hold public keys and encrypted messages. A one-time key
+is deleted once it has opened its message, so those messages can't be opened
+later. But anything on the agent's computer that can read `~/.cred-share`, or
+the saved file, can read the secret, and that includes the agent: it's the
+instructions below that keep it from looking.
+
+**Instructions for your agent.** Copy this into your project's `AGENTS.md` or
+`CLAUDE.md` (it's also in [docs/agent-instructions.md](docs/agent-instructions.md)):
+
+```markdown
+## Secrets: cred-share
+
+To get or give a secret (a password, token, key or credentials file), use
+cred-share. Never print a secret, `cat` a file holding one, or paste one into
+the chat: whatever you print goes into your context and the transcript.
+
+- Receive: run `cred-share receive --once` and give the user the public key
+  it prints, to pass to the sender. When the `cs1.` message comes back, run
+  `cred-share receive -o PATH MESSAGE` to save the secret to a file readable
+  only by the user, or `cred-share run --env NAME MESSAGE -- COMMAND` to hand
+  it straight to the command that needs it. Pass the path or the variable on;
+  don't read the secret.
+- Send: write the secret to a file without printing it, then run
+  `cred-share send -to NAME -file PATH` (or `cred-share send -to NAME < PATH`
+  to send its contents as text), and give the user the `cs1.` message.
+- Use these non-interactive forms; don't run bare `cred-share receive` or
+  `cred-share send`, which wait for input you can't type.
+- Ask the user to compare the key fingerprint with the other person by phone
+  or in person.
+```
+
 ## How it works
 
 cred-share uses [age](https://age-encryption.org) (X25519 key agreement and
