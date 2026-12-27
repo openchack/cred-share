@@ -506,7 +506,7 @@ func script(r recording, total, phase2 float64) demo {
 	thakku.out(t, pasteMsg+sec(0.5), phase2, good, secret1)
 	at = say(pasteMsg+sec(1.2), "Thakku", "Got it, thanks!")
 
-	// Next day: Makku saved her key, so only the message crosses the chat.
+	// Next day: Makku saved Thakku's key, so only the message crosses the chat.
 	d.phase2 = at + sec(2.0)
 	phase2Now := d.phase2
 	d.msgs = append(d.msgs, chatMsg{at: phase2Now, typedAt: phase2Now, body: "Next day"})
@@ -555,7 +555,7 @@ func render(r recording) string {
 	termCls := t.window(termsAt, total)
 	var b strings.Builder
 	fmt.Fprintf(&b, `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 %.0f %.0f" width="%.0f" height="%.0f" role="img" aria-labelledby="t">`+"\n", width, height, width, height)
-	b.WriteString(`<title id="t">Thakku and Makku, each at their own computer with a chat to the other above a terminal. Thakku asks Makku for the staging DB password; Makku asks her to run cred-share receive. Thakku posts her public key, Makku runs cred-share send -save thakku and posts the encrypted message, and Thakku decrypts it in her terminal. The next day Thakku asks for the deploy token: Makku runs cred-share send -to thakku, since her key was saved, and only the encrypted message crosses the chat.</title>` + "\n")
+	b.WriteString(`<title id="t">Thakku and Makku, each at their own computer with a chat to the other above a terminal. Thakku asks Makku for the staging DB password; Makku asks Thakku to run cred-share receive. Thakku sends the public key, Makku runs cred-share send -save thakku and sends the encrypted message, and Thakku decrypts it in the terminal. The next day Thakku asks for the deploy token: Makku runs cred-share send -to thakku, since Thakku's key was saved, and only the encrypted message crosses the chat.</title>` + "\n")
 	fmt.Fprintf(&b, "<style>\ntext{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,'DejaVu Sans Mono',monospace;font-size:%.0fpx;white-space:pre}\n.ui{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif}\n.tdot{animation:tdot 1.2s ease-in-out infinite}.tdot1{animation-delay:.2s}.tdot2{animation-delay:.4s}@keyframes tdot{0%%,60%%,100%%{opacity:.3}30%%{opacity:1}}\n%s%s@media (prefers-reduced-motion:reduce){*{animation:none!important}}\n</style>\n", fontPx, t.css.String(), chatCSS.String())
 
 	b.WriteString(chats.String())
@@ -590,18 +590,28 @@ func chatView(t *timeline, css *strings.Builder, msgs []chatMsg, me, other strin
 	fmt.Fprintf(&b, `<rect x="%.2f" y="0.75" width="%.1f" height="%.1f" rx="12" fill="%s" stroke="%s" stroke-width="1.5"/>`+"\n", x+0.75, w-1.5, chatH-1.5, night, slate)
 	fmt.Fprintf(&b, `<path d="M%.2f 12.75a12 12 0 0 1 12-12h%.1fa12 12 0 0 1 12 12v%.1fH%.2fz" fill="%s"/>`+"\n", x+0.75, w-25.5, chatHeadH-13.5, x+0.75, ink)
 	fmt.Fprintf(&b, `<circle cx="%.1f" cy="%.1f" r="%.0f" fill="%s"/><text class="ui" x="%.1f" y="%.1f" fill="%s" font-size="12" font-weight="700" text-anchor="middle">%s</text>`+"\n",
-		x+chatPad+avatarR, chatHeadH/2, avatarR, slate, x+chatPad+avatarR, chatHeadH/2+4.5, mist, other[:1])
-	fmt.Fprintf(&b, `<text class="ui" x="%.1f" y="%.1f" fill="%s" font-size="14" font-weight="700">%s</text>`+"\n", x+chatPad+2*avatarR+10, chatHeadH/2+5, mist, other)
-	fmt.Fprintf(&b, `<text class="ui" x="%.1f" y="%.1f" fill="%s" font-size="12" text-anchor="end">%s's computer</text>`+"\n", x+w-chatPad, chatHeadH/2+4, haze, me)
-	// While the other person types, their name says so, with dots that pulse.
-	tx := x + chatPad + 2*avatarR + 10 + float64(len(other))*7.8 + 8
+		x+chatPad+avatarR, chatHeadH/2, avatarR, slate, x+chatPad+avatarR, chatHeadH/2+4.5, mist, me[:1])
+	fmt.Fprintf(&b, `<text class="ui" x="%.1f" y="%.1f" fill="%s" font-size="14" font-weight="700">%s</text>`+"\n", x+chatPad+2*avatarR+10, chatHeadH/2+5, mist, me)
+	// On the right: who the chat is with, or, while they type, that they're
+	// typing, with dots that pulse.
+	right := x + w - chatPad
+	var theirs []chatMsg
 	for _, m := range msgs {
-		if m.who != other || m.mono {
-			continue
+		if m.who == other && !m.mono {
+			theirs = append(theirs, m)
 		}
-		fmt.Fprintf(&b, `<g class="typing-%s %s"><text class="ui" x="%.1f" y="%.1f" fill="%s" font-size="12" font-style="italic">typing</text>`, strings.ToLower(other), t.window(m.typedAt, m.at), tx, chatHeadH/2+4.5, haze)
+	}
+	prev := 0.0
+	for _, m := range append(theirs, chatMsg{typedAt: total, at: total}) {
+		if m.typedAt > prev {
+			fmt.Fprintf(&b, `<text class="ui %s" x="%.1f" y="%.1f" fill="%s" font-size="12" text-anchor="end">chat with %s</text>`+"\n", t.window(prev, min(m.typedAt, total)), right, chatHeadH/2+4, haze, other)
+		}
+		prev = m.at
+	}
+	for _, m := range theirs {
+		fmt.Fprintf(&b, `<g class="typing-%s %s"><text class="ui" x="%.1f" y="%.1f" fill="%s" font-size="12" font-style="italic" text-anchor="end">%s typing</text>`, strings.ToLower(other), t.window(m.typedAt, m.at), right-26, chatHeadH/2+4, haze, other)
 		for k := range 3 {
-			fmt.Fprintf(&b, `<circle class="tdot tdot%d" cx="%.1f" cy="%.1f" r="2" fill="%s"/>`, k, tx+44+float64(k)*7, chatHeadH/2+1.5, haze)
+			fmt.Fprintf(&b, `<circle class="tdot tdot%d" cx="%.1f" cy="%.1f" r="2" fill="%s"/>`, k, right-20+float64(k)*7, chatHeadH/2+1, haze)
 		}
 		b.WriteString("</g>\n")
 	}
@@ -700,7 +710,7 @@ func chatView(t *timeline, css *strings.Builder, msgs []chatMsg, me, other strin
 		}
 	}
 	// The placeholder shows whenever I'm not typing.
-	prev := 0.0
+	prev = 0.0
 	for _, m := range append(mine, chatMsg{typedAt: total, at: total}) {
 		if m.typedAt > prev {
 			fmt.Fprintf(&b, `<text class="ui %s" x="%.1f" y="%.1f" fill="%s" font-size="14">Message %s</text>`+"\n", t.window(prev, min(m.typedAt, total)), x+chatPad+14, boxY+20, haze, other)
