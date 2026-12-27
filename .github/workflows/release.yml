@@ -37,6 +37,11 @@ jobs:
           args: release --clean
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          # Pushes Casks/cred-share.rb to openchack/homebrew-cred-share
+          # (.goreleaser.yaml's homebrew_casks). GITHUB_TOKEN can't: it only
+          # reaches this repo. A fine-grained token with contents read/write
+          # on the tap alone.
+          HOMEBREW_TAP_GITHUB_TOKEN: ${{ secrets.HOMEBREW_TAP_GITHUB_TOKEN }}
 
       # The SLSA provenance job below attests to exactly the files in the
       # checksums file, so hand it that file, base64-encoded.
