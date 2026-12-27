@@ -37,7 +37,7 @@ jobs:
           args: release --clean
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          # Pushes Casks/cred-share.rb to openchack/homebrew-cred-share
+          # Pushes Casks/cred-share.rb to openchack/homebrew-tap
           # (.goreleaser.yaml's homebrew_casks). GITHUB_TOKEN can't: it only
           # reaches this repo. A fine-grained token with contents read/write
           # on the tap alone.
