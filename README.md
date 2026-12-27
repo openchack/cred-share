@@ -1,4 +1,4 @@
-<h1><a href="https://openchack.com/projects/cred-share/"><img src="docs/cred-share-logo.svg#gh-light-mode-only" height="48" alt="cred-share"><img src="docs/cred-share-logo-dark.svg#gh-dark-mode-only" height="48" alt="cred-share"></a></h1>
+<h1><a href="https://openchack.com/projects/cred-share/"><img src="docs/cred-share-logo-auto.svg" height="48" alt="cred-share"></a></h1>
 
 [![CI](https://github.com/openchack/cred-share/actions/workflows/ci.yml/badge.svg)](https://github.com/openchack/cred-share/actions/workflows/ci.yml)
 [![Release](https://github.com/openchack/cred-share/actions/workflows/release.yml/badge.svg)](https://github.com/openchack/cred-share/actions/workflows/release.yml)
