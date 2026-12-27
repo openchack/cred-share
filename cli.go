@@ -424,8 +424,8 @@ COMMANDS:
 EXAMPLES:
     cred-share receive                      # receiver: share the key it prints
     cred-share send                         # sender: paste the key, type the secret
-    cred-share send -to age1... -save alice # and save their key as alice
-    cred-share send -to alice               # next time: no key needed
+    cred-share send -to age1... -save thakku # and save their key as thakku
+    cred-share send -to thakku               # next time: no key needed
     cred-share send -to age1... -file .env
     pbpaste | cred-share send -to age1...
     cred-share receive cs1.YWdlLWVuY3J5...  # receiver: decrypt

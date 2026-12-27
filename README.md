@@ -18,10 +18,10 @@ manager or a vault. But when someone needs a password, an API token or a
 pasting the secret straight in: the chat only ever holds a public key and an
 encrypted message. There is no server and no account.
 
-Alice asks Bob for a password. The first time, she sends him her public key
-and he saves it. The next day only the encrypted message crosses the chat.
+Thakku asks Makku for a password. The first time, Thakku sends a public key
+and Makku saves it. The next day only the encrypted message crosses the chat.
 
-<img src="docs/demo.svg" width="880" alt="Two screens side by side, Alice's and Bob's, each a chat with the other person above a terminal. Alice asks Bob for the staging DB password and Bob asks her to run cred-share receive. She runs it and sends her public key; Bob runs cred-share send -save alice and sends back the encrypted message, which Alice decrypts in her terminal. The next day Bob runs cred-share send -to alice, and only the encrypted message crosses the chat.">
+<img src="docs/demo.svg" width="880" alt="Two screens side by side, Thakku's and Makku's, each a chat with the other person above a terminal. Thakku asks Makku for the staging DB password, and Makku asks Thakku to run cred-share receive. Thakku runs it and sends the public key; Makku runs cred-share send -save thakku and sends back the encrypted message, which Thakku decrypts in the terminal. The next day Makku runs cred-share send -to thakku, and only the encrypted message crosses the chat.">
 
 - **Text or files, any size:** typed secrets are hidden as you type, and
   `-file` sends a file. Received files are readable only by you and never
@@ -32,8 +32,8 @@ and he saves it. The next day only the encrypted message crosses the chat.
 - **A fingerprint to compare:** both sides see a short fingerprint of the
   receiver's key. Check it on a call or in person, and a key swapped in the
   chat is caught.
-- **Saved contacts:** `-save alice` keeps the receiver's key, so next time
-  `cred-share send -to alice` is enough and they don't send their key again.
+- **Saved contacts:** `-save thakku` keeps the receiver's key, so next time
+  `cred-share send -to thakku` is enough and they don't send their key again.
   A saved name never switches to a different key.
 
 cred-share is by [openchack](https://openchack.com/), a sack of open-source
@@ -142,10 +142,10 @@ receiver. If a chat client wraps it across lines, it still works.
 Save the receiver's key the first time, and they won't need to send it again:
 
 ```sh
-cred-share send -to age1… -save alice   # send, and save the key as alice
-cred-share send -to alice               # next time: send by name
+cred-share send -to age1… -save thakku   # send, and save the key as thakku
+cred-share send -to thakku               # next time: send by name
 cred-share contacts                     # saved names, with fingerprints
-cred-share contacts rm alice            # forget one
+cred-share contacts rm thakku            # forget one
 ```
 
 Saved contacts live in `~/.cred-share/contacts`, readable only by you. A
