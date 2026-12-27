@@ -90,6 +90,8 @@ func (a *app) run(args []string) int {
 		return a.receive(args[1:])
 	case "send":
 		return a.send(args[1:])
+	case "contacts":
+		return a.contacts(args[1:])
 	default:
 		fmt.Fprintf(a.errOut, "Unknown command: %s\n\n", args[0])
 		a.helpTo(a.errOut)
@@ -239,9 +241,15 @@ func (a *app) send(args []string) int {
 	fs := a.flags("send")
 	kind := fs.String("type", "", "what to send: text or file (default text, or file when -file is given)")
 	file := fs.String("file", "", "path of the file to send (implies -type=file)")
-	to := fs.String("to", "", "the receiver's public key (age1...); prompted for when omitted")
+	to := fs.String("to", "", "the receiver's public key (age1...) or a saved contact's name; prompted for when omitted")
+	save := fs.String("save", "", "save the receiver's key under this name, to send with -to NAME next time")
 	if code, ok := parseFlags(fs, args); !ok {
 		return code
+	}
+	if *save != "" {
+		if err := validContactName(*save); err != nil {
+			return a.fail("%v", err)
+		}
 	}
 
 	switch {
@@ -255,7 +263,7 @@ func (a *app) send(args []string) int {
 
 	key := strings.TrimSpace(*to)
 	if key == "" {
-		line, err := a.readLine("Receiver's public key: ")
+		line, err := a.readLine("Receiver's public key, or a saved name: ")
 		if err != nil && !errors.Is(err, io.EOF) {
 			return a.fail("reading public key: %v", err)
 		}
@@ -267,10 +275,32 @@ func (a *app) send(args []string) int {
 	if strings.HasPrefix(key, "LS0tLS1CRUdJTi") { // base64 of "-----BEGIN"
 		return a.fail("that is a key from an older version of cred-share. Ask the receiver to upgrade and run `cred-share receive` for a new key.")
 	}
+	contacts, err := loadContacts(a.home)
+	if err != nil {
+		return a.fail("reading saved contacts: %v", err)
+	}
+	// Anything that can't be a key but could be a name is looked up.
+	name := ""
+	if validContactName(key) == nil {
+		c, ok := findContact(contacts, key)
+		if !ok {
+			return a.fail("no saved contact %q. Give their public key (age1...), and add -save %s to save it.", key, key)
+		}
+		name, key = c.Name, c.Key
+	}
 	if _, err := age.ParseX25519Recipient(key); err != nil {
 		return a.fail("invalid public key: %v", err)
 	}
-	fmt.Fprintf(a.errOut, "Receiver key fingerprint: %s  (confirm it with the receiver by phone or in person)\n", Fingerprint(key))
+	if *save != "" {
+		if c, ok := findContact(contacts, *save); ok && c.Key != key {
+			return a.fail("%q is already saved with a different key (fingerprint %s; this key is %s). If their key really changed, remove it first: cred-share contacts rm %s", *save, Fingerprint(c.Key), Fingerprint(key), *save)
+		}
+	}
+	if name != "" {
+		fmt.Fprintf(a.errOut, "Receiver key fingerprint: %s  (saved as %s)\n", Fingerprint(key), name)
+	} else {
+		fmt.Fprintf(a.errOut, "Receiver key fingerprint: %s  (confirm it with the receiver by phone or in person)\n", Fingerprint(key))
+	}
 
 	p := Payload{Type: *kind}
 	if *kind == typeFile {
@@ -312,8 +342,58 @@ func (a *app) send(args []string) int {
 	if err != nil {
 		return a.fail("%v", err)
 	}
+	if *save != "" {
+		if _, ok := findContact(contacts, *save); !ok {
+			if err := saveContacts(a.home, append(contacts, contact{Name: *save, Key: key})); err != nil {
+				return a.fail("saving contact: %v", err)
+			}
+		}
+		fmt.Fprintf(a.errOut, "Saved as %s. Next time: cred-share send -to %s\n", *save, *save)
+	}
 	fmt.Fprintln(a.errOut, "Send this message to the receiver:")
 	return a.emitLine(msg)
+}
+
+// contacts lists saved contacts, or with "rm NAME" removes one.
+func (a *app) contacts(args []string) int {
+	cs, err := loadContacts(a.home)
+	if err != nil {
+		return a.fail("reading saved contacts: %v", err)
+	}
+	switch {
+	case len(args) == 0:
+		if len(cs) == 0 {
+			fmt.Fprintln(a.errOut, "No saved contacts. Save one while sending: cred-share send -to age1... -save NAME")
+			return 0
+		}
+		width := 0
+		for _, c := range cs {
+			width = max(width, len(c.Name))
+		}
+		var b strings.Builder
+		for _, c := range cs {
+			fmt.Fprintf(&b, "%-*s  %s  %s\n", width, c.Name, Fingerprint(c.Key), c.Key)
+		}
+		return a.emit([]byte(b.String()))
+	case len(args) == 2 && args[0] == "rm":
+		name := args[1]
+		kept := make([]contact, 0, len(cs))
+		for _, c := range cs {
+			if c.Name != name {
+				kept = append(kept, c)
+			}
+		}
+		if len(kept) == len(cs) {
+			return a.fail("no saved contact %q", name)
+		}
+		if err := saveContacts(a.home, kept); err != nil {
+			return a.fail("saving contacts: %v", err)
+		}
+		fmt.Fprintf(a.errOut, "Removed %s\n", name)
+		return 0
+	default:
+		return a.fail("usage: cred-share contacts [rm NAME]")
+	}
 }
 
 func (a *app) help() { a.helpTo(a.out) }
@@ -329,9 +409,12 @@ COMMANDS:
               Without MESSAGE: print your public key, then wait for the
               sender's message. With MESSAGE: decrypt it. Text is printed;
               a file is saved (never over an existing file).
-    send [-to KEY] [-type text|file] [-file PATH]
+    send [-to KEY|NAME] [-save NAME] [-type text|file] [-file PATH]
               Encrypt a secret, or a file, to the receiver's public key and
-              print a one-line message to send back to them.
+              print a one-line message to send back to them. -save NAME
+              keeps their key, so next time -to NAME is enough.
+    contacts [rm NAME]
+              List saved contacts with their fingerprints, or remove one.
     keygen [-f|--force]
               Generate your key pair (done for you on first receive).
               --force replaces it.
@@ -341,6 +424,8 @@ COMMANDS:
 EXAMPLES:
     cred-share receive                      # receiver: share the key it prints
     cred-share send                         # sender: paste the key, type the secret
+    cred-share send -to age1... -save alice # and save their key as alice
+    cred-share send -to alice               # next time: no key needed
     cred-share send -to age1... -file .env
     pbpaste | cred-share send -to age1...
     cred-share receive cs1.YWdlLWVuY3J5...  # receiver: decrypt
