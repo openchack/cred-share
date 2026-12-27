@@ -741,7 +741,8 @@ func play(r recording, total, phase2 float64) demo {
 	waitAt := at + sec(0.3)
 	keyInChat := paste(waitAt+sec(1.2), "Thakku", r.key)
 
-	at = command(makku, "Makku", keyInChat+sec(1.2), phase2, "cred-share send -save thakku")
+	gotKey := say(keyInChat+sec(1.0), "Makku", "Got it! Only your private key can open this one 🔐")
+	at = command(makku, "Makku", gotKey+sec(1.0), phase2, "cred-share send -save thakku")
 	pasteKey := at + sec(0.9)
 	makku.pasted(t, at+sec(0.3), pasteKey, phase2, promptKey, r.key)
 	secretAt := pasteKey + sec(0.9)
@@ -790,7 +791,7 @@ func play(r recording, total, phase2 float64) demo {
 
 // --- rendering -----------------------------------------------------------
 
-const altText = "A chat between Thakku and Makku above their two terminals. Thakku asks Makku for the staging DB password, and Makku suggests cred-share. Thakku runs cred-share receive and posts the public key in the chat; Makku runs cred-share send -save thakku, types the password, and posts the encrypted message, which Thakku pastes into the waiting terminal to see the password. The next day Thakku asks for the orders service's staging .env file: Makku runs cred-share send -to thakku -file, with no key to ask for since it was saved, and Thakku saves the file with cred-share receive. Only a public key and encrypted messages ever cross the chat."
+const altText = "A chat between Thakku and Makku above their two terminals. Thakku asks Makku for the staging DB password, and Makku suggests cred-share. Thakku runs cred-share receive and posts the public key in the chat; Makku says only Thakku's private key can open what comes next, runs cred-share send -save thakku, types the password, and posts the encrypted message, which Thakku pastes into the waiting terminal to see the password. The next day Thakku asks for the orders service's staging .env file: Makku runs cred-share send -to thakku -file, with no key to ask for since it was saved, and Thakku saves the file with cred-share receive. Only a public key and encrypted messages ever cross the chat."
 
 func render(r recording) string {
 	// A first run times the script; the second lays it out on that loop,

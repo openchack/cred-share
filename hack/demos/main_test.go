@@ -172,7 +172,7 @@ func TestChatSidesAndOrder(t *testing.T) {
 			}
 		}
 	}
-	want := []string{"Thakku", "Makku", "Thakku", "Makku", "Thakku", "", "Thakku", "Makku", "Makku", "Thakku", "Makku", "Thakku"}
+	want := []string{"Thakku", "Makku", "Thakku", "Makku", "Makku", "Thakku", "", "Thakku", "Makku", "Makku", "Thakku", "Makku", "Thakku"}
 	if !slices.Equal(order, want) {
 		t.Errorf("chat order %q, want %q", order, want)
 	}
@@ -208,6 +208,7 @@ func TestStepsHappenInOrder(t *testing.T) {
 		"chat Makku: Sure, let's cred-share it. Share your cred-share public key.",
 		"Thakku$ cred-share receive",
 		"chat Thakku: " + r.key,
+		"chat Makku: Got it! Only your private key can open this one 🔐",
 		"Makku$ cred-share send -save thakku",
 		"chat Makku: " + short(r.msg1, msgShort),
 		"Thakku pastes the message",
