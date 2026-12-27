@@ -66,7 +66,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # macOS is its own job below: "CI passed" doesn't wait for it.
+        # macOS is its own workflow (macos.yml), so neither "CI passed"
+        # nor this workflow's badge waits for a macOS runner.
         os: [ubuntu-latest, windows-latest]
     runs-on: ${{ matrix.os }}
     steps:
@@ -91,23 +92,6 @@ jobs:
       - name: govulncheck
         if: runner.os == 'Linux'
         run: go tool govulncheck ./...
-
-  # The same tests on macOS. Not in "CI passed": macOS runners are often
-  # unavailable for a long time, and a PR shouldn't wait for one. A failure
-  # still shows on the PR.
-  test-macos:
-    name: build, vet, test (macos-latest)
-    runs-on: macos-latest
-    needs: changes
-    if: needs.changes.outputs.code == 'true'
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
-        with:
-          go-version-file: go.mod
-      - run: go vet ./...
-      - run: go build ./...
-      - run: go test -race -count=1 -v ./...
 
   golangci-lint:
     name: golangci-lint
@@ -234,7 +218,7 @@ jobs:
           git push origin badges
 
   # The one check the "Protect main" ruleset requires. Passes when every
-  # job it needs passed or was skipped as not needed (all but macOS), so a
+  # job it needs passed or was skipped as not needed, so a
   # new or renamed job needs no ruleset change: add it to `needs`.
   ci-passed:
     name: CI passed
