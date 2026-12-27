@@ -38,10 +38,11 @@ and he saves it. The next day only the encrypted message crosses the chat.
 With [Homebrew](https://brew.sh) on macOS or Linux:
 
 ```sh
-brew install openchack/cred-share/cred-share
+brew install openchack/tap/cred-share
 ```
 
-Already on 1.x? Run `brew upgrade cred-share`. Version 2 can't read 1.x keys
+Installed from the old `openchack/cred-share` tap? `brew update` moves you to
+this one. Already on 1.x? Run `brew upgrade cred-share`. Version 2 can't read 1.x keys
 or messages, so both of you need it.
 
 With Go:

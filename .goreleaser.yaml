@@ -40,13 +40,15 @@ signs:
 release:
   prerelease: auto
 
-# A Homebrew cask in openchack/homebrew-cred-share, rewritten on every
+# A Homebrew cask in openchack/homebrew-tap, openchack's shared tap
+# (brew install openchack/tap/cred-share), rewritten on every
 # release. A cask, not a formula: GoReleaser deprecated `brews`, and casks
 # install on Linux too. It uses the darwin and linux archives above; the
 # windows zips don't apply. The binaries aren't notarized, so on macOS the
 # post-install step clears the quarantine flag Gatekeeper would otherwise
-# block them with. The tap's tap_migrations.json moves users of the old
-# formula (Formula/cred-share.rb) to this cask on `brew update`.
+# block them with. The old tap, openchack/homebrew-cred-share, has a
+# tap_migrations.json that moves users of its formula to this cask on
+# `brew update`.
 #
 # Pushing to another repo needs its own token: GITHUB_TOKEN only reaches
 # this one. release.yml passes HOMEBREW_TAP_GITHUB_TOKEN in.
@@ -56,7 +58,7 @@ homebrew_casks:
     binaries: [cred-share]
     repository:
       owner: openchack
-      name: homebrew-cred-share
+      name: homebrew-tap
       branch: main
       token: '{{ index .Env "HOMEBREW_TAP_GITHUB_TOKEN" }}'
     url:
