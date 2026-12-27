@@ -1,0 +1,42 @@
+name: macOS
+
+# The tests on macOS, in a workflow of their own. macOS runners are often
+# unavailable for a long time: inside CI, a run still waiting for one was
+# cancelled by the next push and turned CI's badge red, though every
+# required check had passed. Here it holds nothing up. The "Protect main"
+# ruleset doesn't require it, and a failure still shows on the PR.
+on:
+  push:
+    branches: [main]
+    paths-ignore:
+      - "docs/**"
+      - "**.md"
+      - LICENSE
+      - ".github/ISSUE_TEMPLATE/**"
+  pull_request:
+    paths-ignore:
+      - "docs/**"
+      - "**.md"
+      - LICENSE
+      - ".github/ISSUE_TEMPLATE/**"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test-macos:
+    name: build, vet, test (macos-latest)
+    runs-on: macos-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+      - run: go vet ./...
+      - run: go build ./...
+      - run: go test -race -count=1 -v ./...
