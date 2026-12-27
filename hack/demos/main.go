@@ -7,7 +7,9 @@
 // them, and checks that Alice gets both secrets back. The prompts the
 // terminals show are the ones cred-share prints on a terminal (cli.go).
 //
-// The SVG is animated with CSS only, so it plays wherever an <img> does
+// Messages are typed into the chat's message box and commands into the
+// terminals a word at a time, at a person's uneven pace, and every pause
+// is stretched by tempo. The SVG is animated with CSS only, so it plays wherever an <img> does
 // (GitHub's README view included); prefers-reduced-motion shows it still.
 //
 // Run from the repository root: go run ./hack/demos
@@ -40,15 +42,21 @@ const (
 // Layout, in SVG user units. Every line gets textLength = its length ×
 // charW, so columns line up whichever monospace font the reader has.
 const (
-	cols    = 64
-	fontPx  = 13.0
-	charW   = 7.8
-	lineH   = 20.0
-	padX    = 18.0
-	padTop  = 16.0
-	barH    = 32.0
-	gap     = 24.0
-	typeCPS = 30.0 // characters typed per second
+	cols   = 64
+	fontPx = 13.0
+	charW  = 7.8
+	lineH  = 20.0
+	padX   = 18.0
+	padTop = 16.0
+	barH   = 32.0
+	gap    = 24.0
+	// tempo stretches every time in the demo: typing, pauses and how long
+	// each screen stays up. At 1 it was too fast to follow the first time
+	// (issue #15); 3 is a third of that speed.
+	tempo = 3.0
+	// typeCPS is the typing speed, in characters a second, before the
+	// small, human unevenness typingSchedule adds.
+	typeCPS = 30.0 / tempo
 
 	paneW = padX*2 + cols*charW
 	width = paneW*2 + gap
@@ -163,14 +171,89 @@ func (t *timeline) window(from, to float64) string {
 	return cls
 }
 
-// typing slides a cover off a command as it's typed.
-func (t *timeline) typing(start float64, chars int) string {
+// sec is a time in the demo's script, stretched by tempo.
+func sec(x float64) float64 { return x * tempo }
+
+// shown gives a class that makes a <tspan> visible from from to to, by its
+// fill-opacity (a tspan has no opacity of its own). With reduced motion,
+// it's hidden unless it's still shown at the end.
+func (t *timeline) shown(from, to float64) string {
 	t.n++
 	cls := fmt.Sprintf("a%d", t.n)
-	end := start + float64(chars)/typeCPS
-	fmt.Fprintf(&t.css, ".%s{animation:k%d %.2fs infinite steps(%d,end)}@keyframes k%d{0%%,%.3f%%{transform:translateX(0)}%.3f%%,100%%{transform:translateX(%.1fpx)}}\n",
-		cls, t.n, t.total, chars, t.n, pct(start, t.total), pct(end, t.total), float64(chars)*charW)
+	fmt.Fprintf(&t.css, ".%s{fill-opacity:0;animation:k%d %.2fs linear infinite}@keyframes k%d{0%%,%.3f%%{fill-opacity:0}%.3f%%,%.3f%%{fill-opacity:1}%.3f%%,100%%{fill-opacity:0}}\n",
+		cls, t.n, t.total, t.n, max(pct(from, t.total)-0.001, 0), pct(from, t.total), pct(to, t.total), pct(to, t.total)+0.001)
 	return cls
+}
+
+// typing slides a cover off a command as it's typed: from start, a chunk
+// at a time, as typingSchedule says.
+func (t *timeline) typing(start float64, text string) string {
+	t.n++
+	cls := fmt.Sprintf("a%d", t.n)
+	at, _ := typingSchedule(text)
+	fmt.Fprintf(&t.css, ".%s{animation:k%d %.2fs step-end infinite}@keyframes k%d{0%%{transform:translateX(0)}", cls, t.n, t.total, t.n)
+	n := 0
+	for i, c := range typingChunks(text) {
+		n += len(c)
+		fmt.Fprintf(&t.css, "%.3f%%{transform:translateX(%.1fpx)}", pct(start+at[i], t.total), float64(n)*charW)
+	}
+	t.css.WriteString("}\n")
+	return cls
+}
+
+// typingChunks splits text the way a person types it, so the demo shows it
+// in readable pieces rather than one even stream of letters: a word at a
+// time, with a space going with the word after it, and a word longer than
+// eight characters in pieces, breaking before its punctuation
+// (cred|-share, cs1|.YWdl…). The chunks join back to text.
+func typingChunks(text string) []string {
+	var out []string
+	for i, word := range strings.Split(text, " ") {
+		lead := ""
+		if i > 0 {
+			lead = " "
+		}
+		pieces := []string{word}
+		if len(word) > 8 {
+			pieces = splitBefore(word, ".,/=:-")
+		}
+		pieces[0] = lead + pieces[0]
+		out = append(out, pieces...)
+	}
+	return out
+}
+
+// splitBefore splits s before each byte in seps, except at the start and
+// within a run of them (--flag stays whole), or for a last character
+// (a full stop stays with its word).
+func splitBefore(s, seps string) []string {
+	var out []string
+	start := 0
+	for i := 1; i < len(s); i++ {
+		if strings.IndexByte(seps, s[i]) >= 0 && strings.IndexByte(seps, s[i-1]) < 0 && i+1 < len(s) {
+			out = append(out, s[start:i])
+			start = i
+		}
+	}
+	return append(out, s[start:])
+}
+
+// typingSchedule says when each of text's typingChunks appears, in seconds
+// after typing starts, and when the typing is done. A chunk takes as long
+// as its letters at typeCPS, a little more for some (people don't type
+// evenly), and a short beat comes before each new word.
+func typingSchedule(text string) (at []float64, end float64) {
+	t := 0.0
+	for i, c := range typingChunks(text) {
+		if strings.HasPrefix(c, " ") {
+			t += 0.04 * tempo
+		}
+		// A fixed pattern, so the demo renders the same every time.
+		uneven := []float64{0, 0.18, 0.05, 0.25, 0.1}[i%5]
+		t += float64(len(c)) / typeCPS * (1 + uneven)
+		at = append(at, t)
+	}
+	return at, t
 }
 
 // pane is one terminal: what it shows, line by line, in two phases (the
@@ -231,10 +314,11 @@ func (p *pane) prompt(t *timeline, at, hide float64, cmd string) float64 {
 	p.body.WriteString(text(x, y, "$", green, "", true))
 	p.body.WriteString(text(x+2*charW, y, cmd, mist, "", false))
 	fmt.Fprintf(&p.body, `<rect class="%s" x="%.1f" y="%.1f" width="%.1f" height="%.0f" fill="%s"/>`,
-		t.typing(at+0.4, len(cmd)), x+2*charW, y-fontPx, float64(len(cmd)+1)*charW, lineH, night)
+		t.typing(at+sec(0.4), cmd), x+2*charW, y-fontPx, float64(len(cmd)+1)*charW, lineH, night)
 	p.body.WriteString("</g>\n")
 	p.next()
-	return at + 0.4 + float64(len(cmd))/typeCPS
+	_, d := typingSchedule(cmd)
+	return at + sec(0.4) + d
 }
 
 // pasted shows a prompt, then what's pasted after it, wrapped at the
@@ -284,11 +368,12 @@ func wrapWords(s string) []string {
 }
 
 // chatMsg is one message in the chat: who sent it (empty for a divider
-// such as "Next day"), when, and whether it's a key or message (monospace).
+// such as "Next day"), when it posts, when it went into the message box
+// (typed, or pasted when it's a key or message, in monospace).
 type chatMsg struct {
-	at        float64
-	who, body string
-	mono      bool
+	at, typedAt float64
+	who, body   string
+	mono        bool
 }
 
 // Chat layout.
@@ -300,21 +385,44 @@ const (
 	chatPad     = 16.0
 	avatarR     = 13.0
 	sansCharW   = 7.0 // a rough advance for the chat's sans-serif text
-	scrollSecs  = 0.3
+	scrollSecs  = 0.3 * tempo
 	termTopGap  = 20.0
-	appearAfter = 0.2
+	appearAfter = 0.2 * tempo
+	composerH   = 48.0 // the message box under the messages
 )
 
-func render(r recording) string {
-	const total = 42.0
-	const phase2 = 19.5 // "next day": the terminals start clear
-	t := &timeline{total: total}
+// demo is the scripted exchange, timed: what each terminal shows, the
+// chat's messages, and when things happen.
+type demo struct {
+	t               *timeline
+	alice, bob      *pane
+	msgs            []chatMsg
+	termsAt, phase2 float64
+	end             float64 // the last message posts
+}
+
+// script plays the exchange on a loop of total seconds, with the first
+// day's terminals cleared at phase2. Each step follows the one before it,
+// so typing takes as long as it takes.
+func script(r recording, total, phase2 float64) demo {
+	d := demo{t: &timeline{total: total}, phase2: phase2}
+	t := d.t
 	alice := &pane{x: 0, title: "Alice · receiver"}
 	bob := &pane{x: paneW + gap, title: "Bob · sender"}
-	var msgs []chatMsg
-	say := func(at float64, who, body string) { msgs = append(msgs, chatMsg{at: at, who: who, body: body}) }
-	paste := func(at float64, who, body string) {
-		msgs = append(msgs, chatMsg{at: at, who: who, body: body, mono: true})
+	d.alice, d.bob = alice, bob
+	// say types a message into the message box from at; it posts when
+	// typed, and say returns then.
+	say := func(at float64, who, body string) float64 {
+		_, typed := typingSchedule(body)
+		post := at + typed + sec(0.3)
+		d.msgs = append(d.msgs, chatMsg{at: post, typedAt: at, who: who, body: body})
+		return post
+	}
+	// paste puts a key or message in the box at once; it posts soon after.
+	paste := func(at float64, who, body string) float64 {
+		post := at + sec(0.5)
+		d.msgs = append(d.msgs, chatMsg{at: post, typedAt: at, who: who, body: body, mono: true})
+		return post
 	}
 
 	fpConfirmReceive := wrapWords(fmt.Sprintf("Fingerprint: %s  (confirm it with the sender by phone or in person)", r.fingerprint))
@@ -322,62 +430,71 @@ func render(r recording) string {
 	msg1, msg2 := short(r.msg1, cols-8), short(r.msg2, cols-8)
 
 	// Day one: Alice asks; Bob won't paste a password into the chat.
-	say(0.5, "Alice", "Hey Bob, could you send me the staging DB password?")
-	say(2.6, "Bob", "Sure, but not in plain chat. Run cred-share receive and send me your key.")
-	termsAt := 4.6
+	at := say(sec(0.5), "Alice", "Hey Bob, could you send me the staging DB password?")
+	at = say(at+sec(0.8), "Bob", "Sure, but not in plain chat. Run cred-share receive and send me your key.")
+	d.termsAt = at + sec(1.0)
 
-	at := alice.prompt(t, termsAt+0.4, phase2, "cred-share receive")
-	alice.out(t, at+0.3, phase2, muted, "Your public key (send it to the sender):")
-	alice.out(t, at+0.3, phase2, plain, r.key)
-	alice.out(t, at+0.3, phase2, muted, fpConfirmReceive...)
+	at = alice.prompt(t, d.termsAt+sec(0.4), phase2, "cred-share receive")
+	alice.out(t, at+sec(0.3), phase2, muted, "Your public key (send it to the sender):")
+	alice.out(t, at+sec(0.3), phase2, plain, r.key)
+	alice.out(t, at+sec(0.3), phase2, muted, fpConfirmReceive...)
 	alice.row++ // the blank line before the paste prompt
-	alicePrompt := at + 0.3
-	keyInChat := at + 1.4
-	paste(keyInChat, "Alice", r.key)
+	alicePrompt := at + sec(0.3)
+	keyInChat := paste(at+sec(1.0), "Alice", r.key)
 
-	at = bob.prompt(t, keyInChat+0.8, phase2, "cred-share send -save alice")
-	pasteKey := at + 0.9
-	bob.pasted(t, at+0.3, pasteKey, phase2, "Receiver's public key, or a saved name: ", r.key)
-	bob.out(t, pasteKey+0.4, phase2, muted, fpConfirmSend...)
-	secretAt := pasteKey + 0.9
+	at = bob.prompt(t, keyInChat+sec(0.8), phase2, "cred-share send -save alice")
+	pasteKey := at + sec(0.9)
+	bob.pasted(t, at+sec(0.3), pasteKey, phase2, "Receiver's public key, or a saved name: ", r.key)
+	bob.out(t, pasteKey+sec(0.4), phase2, muted, fpConfirmSend...)
+	secretAt := pasteKey + sec(0.9)
 	bob.out(t, secretAt, phase2, muted, "Secret (input hidden): ")
-	savedAt := secretAt + 1.6
+	savedAt := secretAt + sec(1.6)
 	bob.out(t, savedAt, phase2, good, r.sendSaved...)
 	bob.out(t, savedAt, phase2, muted, "Send this message to the receiver:")
 	bob.out(t, savedAt, phase2, plain, msg1)
-	msgInChat := savedAt + 1.0
-	paste(msgInChat, "Bob", msg1)
+	msgInChat := paste(savedAt+sec(0.6), "Bob", msg1)
 
-	pasteMsg := msgInChat + 1.2
+	pasteMsg := msgInChat + sec(1.2)
 	alice.pasted(t, alicePrompt, pasteMsg, phase2, "Paste the message from the sender, or press Enter to quit: ", msg1)
-	alice.out(t, pasteMsg+0.5, phase2, muted, "Decrypted secret:")
-	alice.out(t, pasteMsg+0.5, phase2, good, secret1)
-	say(pasteMsg+1.8, "Alice", "Got it, thanks!")
+	alice.out(t, pasteMsg+sec(0.5), phase2, muted, "Decrypted secret:")
+	alice.out(t, pasteMsg+sec(0.5), phase2, good, secret1)
+	at = say(pasteMsg+sec(1.2), "Alice", "Got it, thanks!")
 
 	// Next day: Bob saved her key, so only the message crosses the chat.
-	msgs = append(msgs, chatMsg{at: phase2, body: "Next day"})
+	d.phase2 = at + sec(2.0)
+	phase2Now := d.phase2
+	d.msgs = append(d.msgs, chatMsg{at: phase2Now, typedAt: phase2Now, body: "Next day"})
 	alice.row, bob.row = 0, 0
-	say(phase2+0.6, "Alice", "Morning! Could I get the deploy token too?")
-	say(phase2+2.6, "Bob", "On it. I saved your key last time, no need to send it again.")
-	at = bob.prompt(t, phase2+3.6, total, "cred-share send -to alice")
-	bob.out(t, at+0.3, total, good, r.sendByName)
-	bob.out(t, at+0.8, total, muted, "Secret (input hidden): ")
-	sent2 := at + 2.4
+	at = say(phase2Now+sec(0.6), "Alice", "Morning! Could I get the deploy token too?")
+	at = say(at+sec(0.8), "Bob", "On it. I saved your key last time, no need to send it again.")
+	at = bob.prompt(t, at+sec(1.0), total, "cred-share send -to alice")
+	bob.out(t, at+sec(0.3), total, good, r.sendByName)
+	bob.out(t, at+sec(0.8), total, muted, "Secret (input hidden): ")
+	sent2 := at + sec(2.4)
 	bob.out(t, sent2, total, muted, "Send this message to the receiver:")
 	bob.out(t, sent2, total, plain, msg2)
-	msg2InChat := sent2 + 1.0
-	paste(msg2InChat, "Bob", msg2)
-	at = alice.prompt(t, msg2InChat+1.0, total, "cred-share receive "+short(r.msg2, 24))
-	alice.out(t, at+0.4, total, muted, "Decrypted secret:")
-	alice.out(t, at+0.4, total, good, secret2)
+	msg2InChat := paste(sent2+sec(0.6), "Bob", msg2)
+	at = alice.prompt(t, msg2InChat+sec(1.0), total, "cred-share receive "+short(r.msg2, 24))
+	alice.out(t, at+sec(0.4), total, muted, "Decrypted secret:")
+	alice.out(t, at+sec(0.4), total, good, secret2)
 
 	// The ending.
-	say(at+1.8, "Alice", "That was quick! No key this time?")
-	say(at+3.6, "Bob", "Saved as alice. And the chat only ever saw ciphertext.")
-	say(at+5.4, "Alice", "Nice. I'll rotate it after the deploy.")
+	at = say(at+sec(1.4), "Alice", "That was quick! No key this time?")
+	at = say(at+sec(0.8), "Bob", "Saved as alice. And the chat only ever saw ciphertext.")
+	d.end = say(at+sec(0.8), "Alice", "Nice. I'll rotate it after the deploy.")
+	return d
+}
+
+func render(r recording) string {
+	// A first run times the script; the second lays it out on that loop,
+	// with a pause on the last screen.
+	dry := script(r, 1, 1)
+	total := dry.end + sec(4.0)
+	d := script(r, total, dry.phase2)
+	t, alice, bob, msgs, termsAt := d.t, d.alice, d.bob, d.msgs, d.termsAt
 
 	// Layout: the chat on top, the terminals below it.
-	chatH := chatHeadH + chatSlots*slotH + chatPad/2
+	chatH := chatHeadH + chatSlots*slotH + chatPad/2 + composerH
 	termTop := chatH + termTopGap
 	rows := max(alice.rows, bob.rows)
 	termH := barH + padTop + float64(rows)*lineH + 10
@@ -441,6 +558,45 @@ func render(r recording) string {
 		chat.WriteString("</g>\n")
 	}
 
+	// The message box: each message is typed (or pasted) into it, by
+	// whoever sends it, and clears when it posts.
+	var box strings.Builder
+	boxY := chatH - composerH - 2
+	fmt.Fprintf(&box, `<g class="composer"><rect x="%.1f" y="%.1f" width="%.1f" height="34" rx="17" fill="%s" stroke="%s"/>`+"\n", chatPad, boxY, width-2*chatPad, ink, line)
+	var typingWindows [][2]float64
+	for _, m := range msgs {
+		if m.who != "" {
+			typingWindows = append(typingWindows, [2]float64{m.typedAt, m.at})
+		}
+	}
+	// The placeholder shows whenever nobody is typing.
+	prev := 0.0
+	for _, w := range append(typingWindows, [2]float64{total, total}) {
+		if w[0] > prev {
+			fmt.Fprintf(&box, `<text class="ui %s" x="%.1f" y="%.1f" fill="%s" font-size="14">Message #team-platform</text>`+"\n", t.window(prev, min(w[0], total)), chatPad+18, boxY+22, haze)
+		}
+		prev = w[1]
+	}
+	for _, m := range msgs {
+		if m.who == "" {
+			continue
+		}
+		fmt.Fprintf(&box, `<g class="%s"><circle cx="%.1f" cy="%.1f" r="11" fill="%s"/><text class="ui" x="%.1f" y="%.1f" fill="%s" font-size="12" font-weight="700" text-anchor="middle">%s</text></g>`,
+			t.window(m.typedAt, m.at), chatPad+18, boxY+17, slate, chatPad+18, boxY+21.5, mist, m.who[:1])
+		x := chatPad + 38
+		if m.mono {
+			box.WriteString(text(x, boxY+22, m.body, mist, t.window(m.typedAt, m.at), false))
+			continue
+		}
+		at, _ := typingSchedule(m.body)
+		fmt.Fprintf(&box, `<text class="ui" x="%.1f" y="%.1f" fill="%s" font-size="14">`, x, boxY+22, mist)
+		for i, c := range typingChunks(m.body) {
+			fmt.Fprintf(&box, `<tspan class="%s">%s</tspan>`, t.shown(m.typedAt+at[i], m.at), html.EscapeString(c))
+		}
+		box.WriteString("</text>\n")
+	}
+	box.WriteString("</g>\n")
+
 	// Terminals appear once the conversation turns to cred-share.
 	termCls := t.window(termsAt, total)
 	var b strings.Builder
@@ -455,16 +611,20 @@ func render(r recording) string {
 	fmt.Fprintf(&b, `<text class="ui" x="%.1f" y="25" fill="%s" font-size="14" font-weight="700"># team-platform</text>`+"\n", chatPad, mist)
 	fmt.Fprintf(&b, `<text class="ui" x="%.1f" y="25" fill="%s" font-size="12" text-anchor="end">Alice, Bob</text>`+"\n", width-chatPad, haze)
 	b.WriteString(`<g clip-path="url(#chatclip)">` + "\n" + chat.String() + "</g>\n")
+	b.WriteString(box.String())
 
 	fmt.Fprintf(&b, `<g class="%s" transform="translate(0 %.1f)">`+"\n", termCls, termTop)
-	for _, p := range []*pane{alice, bob} {
+	for i, p := range []*pane{alice, bob} {
+		// Clipped to the window, so a typing cover that has slid past a
+		// long command doesn't show beside it.
+		fmt.Fprintf(&b, `<clipPath id="pane%d"><rect x="%.1f" width="%.1f" height="%.1f" rx="10"/></clipPath>`+"\n", i, p.x, paneW, termH)
 		fmt.Fprintf(&b, `<rect x="%.1f" width="%.1f" height="%.1f" rx="10" fill="%s"/>`+"\n", p.x, paneW, termH, night)
 		fmt.Fprintf(&b, `<path d="M%.1f 10a10 10 0 0 1 10-10h%.1fa10 10 0 0 1 10 10v%.0fH%.1fz" fill="%s"/>`+"\n", p.x, paneW-20, barH-10, p.x, ink)
 		for i := range 3 {
 			fmt.Fprintf(&b, `<circle cx="%.1f" cy="%.0f" r="6" fill="%s"/>`+"\n", p.x+20+float64(i)*20, barH/2, slate)
 		}
 		fmt.Fprintf(&b, `<text class="ui" x="%.1f" y="%.0f" fill="%s" font-size="12" text-anchor="middle">%s</text>`+"\n", p.x+paneW/2, barH/2+4, haze, html.EscapeString(p.title))
-		b.WriteString(p.body.String())
+		fmt.Fprintf(&b, `<g clip-path="url(#pane%d)">`+"\n%s</g>\n", i, p.body.String())
 		fmt.Fprintf(&b, `<rect x="%.2f" y="0.75" width="%.1f" height="%.1f" rx="9.25" fill="none" stroke="%s" stroke-width="1.5"/>`+"\n", p.x+0.75, paneW-1.5, termH-1.5, slate)
 	}
 	b.WriteString("</g>\n</svg>\n")
