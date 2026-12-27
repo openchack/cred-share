@@ -9,9 +9,9 @@ import (
 )
 
 // Fuzz tests for the inputs that come from someone else: the message a
-// sender pastes, and the file name inside it. Run one for longer with, say,
+// sender pastes. Run one for longer with, say,
 //
-//	go test -run '^$' -fuzz '^FuzzOpen$' -fuzztime 1m
+//	go test -run '^$' -fuzz '^FuzzOpen$' -fuzztime 1m ./internal/cli
 //
 // Plain `go test` runs each against its seed corpus only.
 
@@ -88,30 +88,6 @@ func FuzzSealOpen(f *testing.F) {
 		// name only when it is valid UTF-8.
 		if isFile && strings.ToValidUTF8(name, "�") == name && out.Name != name {
 			t.Fatalf("round trip changed the file name: got %q, want %q", out.Name, name)
-		}
-	})
-}
-
-// FuzzSafeFileName: whatever name the sender puts in the message, the file
-// is saved inside the receiver's directory.
-func FuzzSafeFileName(f *testing.F) {
-	for _, seed := range []string{
-		"creds.json", "../../.ssh/authorized_keys", "/etc/passwd",
-		`..\..\windows\evil.dll`, "", ".", "..", "/", "dir/", " .. ", "a/ ..",
-	} {
-		f.Add(seed)
-	}
-
-	f.Fuzz(func(t *testing.T, name string) {
-		got := SafeFileName(name)
-		if got == "" || got == "." || got == ".." {
-			t.Fatalf("SafeFileName(%q) = %q", name, got)
-		}
-		if strings.ContainsAny(got, `/\`) {
-			t.Fatalf("SafeFileName(%q) = %q, which has a path separator", name, got)
-		}
-		if strings.TrimSpace(got) == ".." || strings.TrimSpace(got) == "." {
-			t.Fatalf("SafeFileName(%q) = %q, which names a directory", name, got)
 		}
 	})
 }

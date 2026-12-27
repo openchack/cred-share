@@ -13,6 +13,8 @@ import (
 	"path/filepath"
 	"strings"
 	"time"
+
+	"github.com/openchack/cred-share/v2/internal/safefile"
 )
 
 // app is the CLI. Data the user may pipe onward (a public key, a message, a
@@ -336,7 +338,7 @@ func (a *app) fingerprint(show bool, key string) {
 }
 
 func (a *app) saveText(data []byte, dest string) int {
-	if err := WriteNewFile(dest, data); err != nil {
+	if err := safefile.Write(dest, data); err != nil {
 		if errors.Is(err, fs.ErrExist) {
 			return a.fail("%s already exists; not overwriting it. Choose another name with -o.", dest)
 		}
@@ -348,7 +350,7 @@ func (a *app) saveText(data []byte, dest string) int {
 
 func (a *app) saveFile(p Payload, dest string) int {
 	if dest == "" {
-		dest = SafeFileName(p.Name)
+		dest = safefile.Name(p.Name)
 		if a.tty {
 			answer, err := a.readLine(fmt.Sprintf("Save file as [%s]: ", dest))
 			if err != nil && !errors.Is(err, io.EOF) {
@@ -360,7 +362,7 @@ func (a *app) saveFile(p Payload, dest string) int {
 		}
 	}
 
-	if err := WriteNewFile(dest, p.Data); err != nil {
+	if err := safefile.Write(dest, p.Data); err != nil {
 		if errors.Is(err, fs.ErrExist) {
 			return a.fail("%s already exists; not overwriting it. Choose another name with -o.", dest)
 		}

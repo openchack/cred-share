@@ -11,6 +11,8 @@ import (
 	"time"
 
 	"filippo.io/age"
+
+	"github.com/openchack/cred-share/v2/internal/safefile"
 )
 
 // One-time keys: made by receive --once, each opens one message and is
@@ -42,7 +44,7 @@ func newOnceKey(home string, pq bool) (*identity, error) {
 	}
 	sum := sha256.Sum256([]byte(id.Public))
 	path := filepath.Join(dir, hex.EncodeToString(sum[:8])+onceKeySuffix)
-	if err := WriteNewFile(path, []byte(secret+"\n")); err != nil {
+	if err := safefile.Write(path, []byte(secret+"\n")); err != nil {
 		return nil, err
 	}
 	return id, nil
@@ -89,7 +91,7 @@ func removeOnceKey(home, path string) error {
 	if err := os.Remove(path); err != nil {
 		return err
 	}
-	_ = WriteNewFile(filepath.Join(onceDir(home), onceUsedFile), nil)
+	_ = safefile.Write(filepath.Join(onceDir(home), onceUsedFile), nil)
 	return nil
 }
 

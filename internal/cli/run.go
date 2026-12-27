@@ -9,6 +9,8 @@ import (
 	"os/signal"
 	"slices"
 	"strings"
+
+	"github.com/openchack/cred-share/v2/internal/safefile"
 )
 
 const runUsage = "usage: cred-share run (--env NAME | --file-env NAME) [MESSAGE] -- COMMAND [ARGS...]"
@@ -58,7 +60,7 @@ func (a *app) runCommand(args []string) int {
 	value := ""
 	if *env != "" {
 		if p.Type == typeFile {
-			return a.fail("the message holds a file (%s); pass it with --file-env %s, which gives the command the path of a temporary copy", SafeFileName(p.Name), name)
+			return a.fail("the message holds a file (%s); pass it with --file-env %s, which gives the command the path of a temporary copy", safefile.Name(p.Name), name)
 		}
 		value = strings.TrimSuffix(strings.TrimSuffix(string(p.Data), "\n"), "\r")
 	} else {

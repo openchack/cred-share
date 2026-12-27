@@ -37,12 +37,12 @@ sast:
 	go run github.com/securego/gosec/v2/cmd/gosec@$(GOSEC_VERSION) ./...
 
 # Fuzzes each target for FUZZTIME (default 30s). Plain `make test` already
-# runs their seed corpus.
+# runs their seed corpus. Each is PACKAGE:TARGET, for a package in internal/.
 FUZZTIME ?= 30s
 .PHONY: fuzz
 fuzz:
-	for f in FuzzOpen FuzzSealOpen FuzzSafeFileName; do \
-		go test -run '^$$' -fuzz "^$$f$$" -fuzztime $(FUZZTIME) ./internal/cli || exit 1; \
+	for t in cli:FuzzOpen cli:FuzzSealOpen safefile:FuzzSafeFileName; do \
+		go test -run '^$$' -fuzz "^$${t#*:}$$" -fuzztime $(FUZZTIME) "./internal/$${t%%:*}" || exit 1; \
 	done
 
 # Everything CI checks, in one command.

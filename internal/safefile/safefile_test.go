@@ -1,4 +1,4 @@
-package cli
+package safefile
 
 import (
 	"os"
@@ -7,7 +7,7 @@ import (
 	"testing"
 )
 
-func TestSafeFileName(t *testing.T) {
+func TestName(t *testing.T) {
 	cases := map[string]string{
 		"creds.json":                 "creds.json",
 		"../../.ssh/authorized_keys": "authorized_keys",
@@ -20,15 +20,15 @@ func TestSafeFileName(t *testing.T) {
 		"dir/":                       defaultFileName,
 	}
 	for in, want := range cases {
-		if got := SafeFileName(in); got != want {
-			t.Errorf("SafeFileName(%q) = %q, want %q", in, got, want)
+		if got := Name(in); got != want {
+			t.Errorf("Name(%q) = %q, want %q", in, got, want)
 		}
 	}
 }
 
-func TestWriteNewFileIsPrivateAndRefusesOverwrite(t *testing.T) {
+func TestWriteIsPrivateAndRefusesOverwrite(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "secret")
-	if err := WriteNewFile(path, []byte("one")); err != nil {
+	if err := Write(path, []byte("one")); err != nil {
 		t.Fatal(err)
 	}
 	if runtime.GOOS != "windows" {
@@ -41,8 +41,8 @@ func TestWriteNewFileIsPrivateAndRefusesOverwrite(t *testing.T) {
 		}
 	}
 
-	if err := WriteNewFile(path, []byte("two")); err == nil {
-		t.Fatal("WriteNewFile overwrote an existing file")
+	if err := Write(path, []byte("two")); err == nil {
+		t.Fatal("Write overwrote an existing file")
 	}
 	got, _ := os.ReadFile(path)
 	if string(got) != "one" {

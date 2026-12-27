@@ -10,6 +10,8 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+
+	"github.com/openchack/cred-share/v2/internal/safefile"
 )
 
 // The config file, ~/.cred-share/config, says where -to STORE:USER reads a
@@ -264,7 +266,7 @@ func (a *app) config(args []string) int {
 		if err := os.MkdirAll(keyDir(a.home), 0o700); err != nil {
 			return a.fail("%v", err)
 		}
-		if err := WriteNewFile(path, []byte(defaultConfig)); err != nil {
+		if err := safefile.Write(path, []byte(defaultConfig)); err != nil {
 			if errors.Is(err, fs.ErrExist) {
 				fmt.Fprintf(a.errOut, "%s already exists; left it unchanged. Edit it, or remove it to start again from the defaults.\n", path)
 				return 0

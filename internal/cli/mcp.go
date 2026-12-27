@@ -10,6 +10,8 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+
+	"github.com/openchack/cred-share/v2/internal/safefile"
 )
 
 // cred-share mcp is an MCP server (JSON-RPC 2.0, one message per line, on
@@ -240,9 +242,9 @@ func (a *app) mcpReceive(msg, path string) (string, map[string]any, error) {
 		if p.Type != typeFile {
 			return "", nil, errors.New("path is required for a text secret: say where to save it")
 		}
-		path = SafeFileName(p.Name)
+		path = safefile.Name(p.Name)
 	}
-	if err := WriteNewFile(path, p.Data); err != nil {
+	if err := safefile.Write(path, p.Data); err != nil {
 		if errors.Is(err, fs.ErrExist) {
 			return "", nil, fmt.Errorf("%s already exists; not overwriting it. Choose another path", path)
 		}
