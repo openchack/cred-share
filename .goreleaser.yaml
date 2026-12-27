@@ -58,15 +58,17 @@ homebrew_casks:
       owner: openchack
       name: homebrew-cred-share
       branch: main
-      token: "{{ .Env.HOMEBREW_TAP_GITHUB_TOKEN }}"
+      token: '{{ index .Env "HOMEBREW_TAP_GITHUB_TOKEN" }}'
     url:
       template: "https://github.com/openchack/cred-share/releases/download/{{ .Tag }}/{{ .ArtifactName }}"
     homepage: "https://openchack.com/projects/cred-share/"
     description: "Share a secret over chat or email, encrypted to the receiver"
     license: "Apache-2.0"
     # Pre-releases (v2.1.0-rc.1) stay out of the tap, so `brew upgrade`
-    # only ever moves users to a stable release.
-    skip_upload: auto
+    # only ever moves users to a stable release. Without the tap token the
+    # cask is skipped too, rather than failing the release and the SLSA
+    # provenance that waits for it (v2.1.0 shipped without provenance so).
+    skip_upload: '{{ if or .Prerelease (eq (index .Env "HOMEBREW_TAP_GITHUB_TOKEN") "") }}true{{ else }}false{{ end }}'
     hooks:
       post:
         install_steps: |
