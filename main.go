@@ -35,7 +35,8 @@ func runMain(args []string, stdin *os.File, stdout, stderr io.Writer) int {
 			fmt.Fprintln(stderr)
 			return b, err
 		},
-		upd: newUpdater(isTerminal(stderr), os.Getenv),
+		outToProgram: isPipe(stdout),
+		upd:          newUpdater(isTerminal(stderr), os.Getenv),
 	}
 	return a.run(args)
 }
@@ -44,4 +45,15 @@ func runMain(args []string, stdin *os.File, stdout, stderr io.Writer) int {
 func isTerminal(w io.Writer) bool {
 	f, ok := w.(*os.File)
 	return ok && term.IsTerminal(int(f.Fd())) // #nosec G115 -- a file descriptor fits in an int
+}
+
+// isPipe reports whether w is a pipe or a socket: a program reads it, as an
+// AI agent reads the commands it runs. A terminal or a file is not one.
+func isPipe(w io.Writer) bool {
+	f, ok := w.(*os.File)
+	if !ok {
+		return false
+	}
+	fi, err := f.Stat()
+	return err == nil && fi.Mode()&(os.ModeNamedPipe|os.ModeSocket) != 0
 }

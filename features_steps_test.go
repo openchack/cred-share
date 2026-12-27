@@ -19,6 +19,7 @@ import (
 type person struct {
 	home, dir string
 	broken    bool // stdout fails every write
+	piped     bool // stdout is a pipe to a program, as an AI agent reads it
 }
 
 type stepResult struct {
@@ -65,6 +66,7 @@ func (w *world) run(p *person, stdin string, args ...string) stepResult {
 	if p.broken {
 		a.out = brokenWriter{}
 	}
+	a.outToProgram = p.piped
 	old, err := os.Getwd()
 	if err == nil && os.Chdir(p.dir) == nil {
 		defer func() { _ = os.Chdir(old) }()
@@ -357,6 +359,20 @@ func (w *world) receiverSees(secret string) error {
 
 func (w *world) receiverSeesDoc(doc *godog.DocString) error { return w.receiverSees(doc.Content) }
 
+func (w *world) receiverOutputPiped() error { w.receiver.piped = true; return nil }
+
+func (w *world) receiverOpensPrinting() error {
+	w.run(w.receiver, w.msg, "receive", "--print")
+	return nil
+}
+
+func (w *world) receiverTold(s string) error {
+	if !strings.Contains(w.last.stderr, s) {
+		return fmt.Errorf("the receiver isn't told %q: %s", s, w.last.stderr)
+	}
+	return nil
+}
+
 func (w *world) theyDoNotSee(s string) error {
 	if strings.Contains(w.last.stdout+w.last.stderr, s) {
 		return fmt.Errorf("they can see %q", s)
@@ -521,6 +537,9 @@ func InitializeScenario(sc *godog.ScenarioContext) {
 	sc.Step(`^the receiver opens the message$`, w.receiverOpens)
 	sc.Step(`^the receiver opens the message "([^"]*)"$`, w.receiverOpensText)
 	sc.Step(`^the receiver opens the message, saving it as "([^"]*)"$`, w.receiverOpensSavingAs)
+	sc.Step(`^the receiver opens the message with --print$`, w.receiverOpensPrinting)
+	sc.Step(`^the receiver's output goes to a program$`, w.receiverOutputPiped)
+	sc.Step(`^the receiver is told "([^"]*)"$`, w.receiverTold)
 	sc.Step(`^someone else with their own key opens the message$`, w.someoneElseOpens)
 	sc.Step(`^the receiver sees the secret "([^"]*)"$`, w.receiverSees)
 	sc.Step(`^the receiver sees the secret:$`, w.receiverSeesDoc)
