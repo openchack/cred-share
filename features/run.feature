@@ -37,3 +37,10 @@ Feature: Use a received secret without seeing it
     Given the sender sends the secret "hunter2"
     When the receiver runs "run --env TOKEN"
     Then it fails with "usage: cred-share run"
+
+  Scenario: A message to a one-time key works too
+    Given the receiver shares a one-time key with the sender
+    And the sender sends the secret "hunter2"
+    When the receiver runs a command with the secret in "DB_PASSWORD"
+    Then the command saw "DB_PASSWORD" set to "hunter2"
+    And the receiver has no one-time keys left

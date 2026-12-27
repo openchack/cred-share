@@ -143,6 +143,19 @@ pbpaste | cred-share send -to age1…      # secret from a pipe, multi-line is f
 It prints a single-line message starting with `cs1.`. Send that to the
 receiver. If a chat client wraps it across lines, it still works.
 
+**A one-time key**
+
+Encrypted messages live on in chat history and AI agents' transcripts. A
+one-time key opens one message and is then deleted, so those can't be opened
+later, even if your files leak:
+
+```sh
+cred-share receive --once   # a new key for this one message; your everyday key is untouched
+```
+
+At a terminal it waits for the message. Otherwise, the key is kept until
+`cred-share receive MESSAGE` opens a message to it, for up to 7 days.
+
 **Sending to the same person again**
 
 Save the receiver's key the first time, and they won't need to send it again:
@@ -194,7 +207,7 @@ own key, the fingerprints won't match.
 
 | Command | Options |
 | --- | --- |
-| `receive [MESSAGE]` | `-o PATH` where to save a received file or text secret; `--print` print a text secret even into a pipe |
+| `receive [MESSAGE]` | `-o PATH` where to save a received file or text secret; `--print` print a text secret even into a pipe; `--once` use a one-time key |
 | `send` | `-to KEY\|NAME` receiver's public key or saved name; `-save NAME` save the key; `-file PATH` send a file; `-type text\|file`; `-template NAME` ask for a common secret's fields |
 | `templates` | list the templates for `send -template`, with their fields |
 | `run [MESSAGE] -- COMMAND` | `--env NAME` pass a text secret in a variable; `--file-env NAME` pass a file as a temporary file's path |

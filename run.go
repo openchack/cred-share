@@ -35,8 +35,8 @@ func (a *app) runCommand(args []string) int {
 		return a.fail("give one of --env NAME or --file-env NAME, with NAME a variable name such as DB_PASSWORD. %s", runUsage)
 	}
 
-	id, _, err := loadOrGenerateIdentity(a.home)
-	if err != nil {
+	id, err := loadIdentity(a.home)
+	if err != nil && !errors.Is(err, os.ErrNotExist) {
 		return a.fail("%v", err)
 	}
 	msg := strings.Join(fs.Args(), "")
@@ -50,7 +50,7 @@ func (a *app) runCommand(args []string) int {
 	if msg == "" {
 		return a.fail("no message to open. %s", runUsage)
 	}
-	p, err := Open(id, msg)
+	p, used, err := a.open(id, msg)
 	if err != nil {
 		return a.fail("%v", err)
 	}
@@ -88,6 +88,12 @@ func (a *app) runCommand(args []string) int {
 	defer signal.Reset(os.Interrupt)
 	err = cmd.Run()
 	var exit *exec.ExitError
+	if err == nil || errors.As(err, &exit) {
+		// The command ran, so it had the secret: a one-time key is done.
+		if uerr := used(); uerr != nil {
+			fmt.Fprintf(a.errOut, "Error: %v\n", uerr)
+		}
+	}
 	switch {
 	case errors.As(err, &exit):
 		if code := exit.ExitCode(); code > 0 {

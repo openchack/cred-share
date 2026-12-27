@@ -42,6 +42,8 @@ type world struct {
 
 	last stepResult
 
+	receiverIdentity []byte // the everyday key file, before a one-time key was made
+
 	inst installed // cred-share as installed, for the update scenarios
 	rel  *releases
 }
@@ -560,4 +562,5 @@ func InitializeScenario(sc *godog.ScenarioContext) {
 	initUpdateSteps(sc, w)
 	initTemplateSteps(sc, w)
 	initRunSteps(sc, w)
+	initOnceSteps(sc, w)
 }
