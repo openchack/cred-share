@@ -18,7 +18,7 @@ encrypted message. There is no server and no account.
 Thakku asks Makku for a password. The first time, Thakku sends a public key
 and Makku saves it. The next day only the encrypted message crosses the chat.
 
-<img src="docs/demo.svg" width="880" alt="Two screens side by side, Thakku's and Makku's, each a chat with the other person above a terminal. Thakku asks Makku for the staging DB password, and Makku asks Thakku to run cred-share receive. Thakku runs it and sends the public key; Makku runs cred-share send -save thakku and sends back the encrypted message, which Thakku decrypts in the terminal. The next day Makku runs cred-share send -to thakku, and only the encrypted message crosses the chat.">
+<img src="docs/demo.svg" width="880" alt="A chat between Thakku and Makku above their two terminals. Thakku asks Makku for the staging DB password, and Makku suggests cred-share. Thakku runs cred-share receive and posts the public key in the chat; Makku runs cred-share send -save thakku, types the password, and posts the encrypted message, which Thakku pastes into the waiting terminal to see the password. The next day Thakku asks for the orders service's staging .env file: Makku runs cred-share send -to thakku -file, with no key to ask for since it was saved, and Thakku saves the file with cred-share receive. Only a public key and encrypted messages ever cross the chat.">
 
 - **Text or files, any size:** typed secrets are hidden as you type, and
   `-file` sends a file. Received files are readable only by you and never
