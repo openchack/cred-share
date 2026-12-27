@@ -2,6 +2,7 @@ package main
 
 import (
 	"encoding/xml"
+	"fmt"
 	"io"
 	"regexp"
 	"strings"
@@ -60,5 +61,54 @@ func TestWrapWordsFitsTheTerminal(t *testing.T) {
 	}
 	if got := short("abcdef", 4); got != "abc…" {
 		t.Errorf("short = %q", got)
+	}
+}
+
+// Text is typed the way a person types it: a word at a time, a long word
+// in pieces at its punctuation (issue #15).
+func TestTypingChunks(t *testing.T) {
+	cases := map[string][]string{
+		"cred-share send -save alice":      {"cred", "-share", " send", " -save", " alice"},
+		"Hey Bob, could you send me":       {"Hey", " Bob,", " could", " you", " send", " me"},
+		"the staging DB password?":         {"the", " staging", " DB", " password?"},
+		"cred-share receive cs1.YWdlLWVu…": {"cred", "-share", " receive", " cs1", ".YWdlLWVu…"},
+	}
+	for in, want := range cases {
+		got := typingChunks(in)
+		if strings.Join(got, "") != in {
+			t.Errorf("typingChunks(%q) = %q, which doesn't join back to the input", in, got)
+		}
+		if strings.Join(got, "|") != strings.Join(want, "|") {
+			t.Errorf("typingChunks(%q) = %q, want %q", in, got, want)
+		}
+	}
+}
+
+// Chat messages are typed into the message box, a chunk at a time, before
+// they post (issue #15).
+func TestChatMessagesAreTypedInTheMessageBox(t *testing.T) {
+	svg := render(fakeRecording())
+	box := svg[strings.Index(svg, `class="composer"`):]
+	box = box[:strings.Index(box, `transform="translate(0 `)] // the terminals, after it
+	for _, word := range []string{">Hey<", "> Bob,<", "> password?<", "> ciphertext.<"} {
+		if !strings.Contains(box, word) {
+			t.Errorf("message box doesn't type %q", word)
+		}
+	}
+}
+
+// The demo plays about 3 times as long as it did: 42 seconds (issue #15).
+func TestDemoPlaysThreeTimesSlower(t *testing.T) {
+	svg := render(fakeRecording())
+	m := regexp.MustCompile(`animation:\w+ ([0-9.]+)s`).FindStringSubmatch(svg)
+	if m == nil {
+		t.Fatal("no animation")
+	}
+	var total float64
+	if _, err := fmt.Sscan(m[1], &total); err != nil {
+		t.Fatal(err)
+	}
+	if r := total / 42; r < 2.7 || r > 3.8 {
+		t.Errorf("loop %.1fs, %.1f times the old 42s; want about 3 times", total, r)
 	}
 }
