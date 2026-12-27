@@ -167,9 +167,9 @@ jobs:
 
       - run: gitleaks detect --source . --redact -v
 
-  # Publishes total test coverage as a shields.io endpoint badge: writes
-  # coverage.json to an orphan "badges" branch (never merged into main),
-  # which README.md's badge reads over raw.githubusercontent.com. Only on
+  # Publishes total test coverage as coverage.svg (and coverage.json) on
+  # the orphan "badges" branch (never merged into main), which README.md's
+  # badge reads over raw.githubusercontent.com (see hack/publish-badges.sh). Only on
   # push to main, so the badge shows main's coverage. Same as xscan.
   coverage-badge:
     name: publish coverage badge
@@ -197,25 +197,20 @@ jobs:
           echo "color=$color" >> "$GITHUB_OUTPUT"
 
       - name: publish to the badges branch
+        env:
+          PCT: ${{ steps.coverage.outputs.pct }}
+          COLOR: ${{ steps.coverage.outputs.color }}
+          GH_TOKEN: ${{ github.token }}
         run: |
-          git config user.name "github-actions[bot]"
-          git config user.email "github-actions[bot]@users.noreply.github.com"
-
-          if git ls-remote --exit-code --heads origin badges >/dev/null 2>&1; then
-            git fetch origin badges:refs/remotes/origin/badges
-            git checkout -B badges origin/badges
-          else
-            git checkout --orphan badges
-            git rm -rf . >/dev/null 2>&1 || true
-          fi
-
-          cat > coverage.json <<JSON
-          {"schemaVersion":1,"label":"coverage","message":"${{ steps.coverage.outputs.pct }}%","color":"${{ steps.coverage.outputs.color }}"}
-          JSON
-
-          git add coverage.json
-          git diff --cached --quiet || git commit -m "chore: update coverage badge [skip ci]"
-          git push origin badges
+          # coverage.json for older links to the shields.io endpoint badge;
+          # coverage.svg is what README.md shows.
+          printf '{"schemaVersion":1,"label":"coverage","message":"%s%%","color":"%s"}\n' "$PCT" "$COLOR" > "$RUNNER_TEMP/coverage.json"
+          go run ./hack/badge coverage "$PCT" > "$RUNNER_TEMP/coverage.svg"
+          # The release workflow also writes release.svg; this keeps it
+          # right if a release run missed it.
+          tag="$(gh release view --json tagName -q .tagName)"
+          go run ./hack/badge release "$tag" > "$RUNNER_TEMP/release.svg"
+          hack/publish-badges.sh "update coverage and release badges" "$RUNNER_TEMP/coverage.json" "$RUNNER_TEMP/coverage.svg" "$RUNNER_TEMP/release.svg"
 
   # The one check the "Protect main" ruleset requires. Passes when every
   # job it needs passed or was skipped as not needed, so a
