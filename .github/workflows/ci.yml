@@ -86,9 +86,17 @@ jobs:
             exit 1
           fi
 
+      - name: install zsh and fish for the completion tests
+        if: runner.os == 'Linux'
+        run: sudo apt-get update -q && sudo apt-get install -y -q zsh fish
+
       - run: go vet ./...
       - run: go build ./...
       - run: go test -race -count=1 -v ./...
+        env:
+          # On Linux, a missing zsh or fish fails the completion tests
+          # rather than skipping them.
+          CRED_SHARE_TEST_REQUIRE_SHELLS: ${{ runner.os == 'Linux' && '1' || '' }}
       - name: govulncheck
         if: runner.os == 'Linux'
         run: go tool govulncheck ./...
