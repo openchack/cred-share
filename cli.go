@@ -125,6 +125,8 @@ func (a *app) dispatch(args []string) int {
 		return a.templates(args[1:])
 	case "run":
 		return a.runCommand(args[1:])
+	case "mcp":
+		return a.mcp(args[1:])
 	case "update":
 		return a.update(args[1:])
 	default:
@@ -176,8 +178,12 @@ func (a *app) receive(args []string) int {
 	fs := a.flags("receive")
 	output := fs.String("o", "", "where to save what's received, a text secret or a file (default for a file: the sender's file name, in the current directory)")
 	printIt := fs.Bool("print", false, "print a text secret even when output goes to a program, such as an AI agent")
+	once := fs.Bool("once", false, "make a one-time key: it opens one message, then is deleted")
 	if code, ok := parseFlags(fs, args); !ok {
 		return code
+	}
+	if *once {
+		return a.receiveOnce(fs.Args())
 	}
 
 	id, created, err := loadOrGenerateIdentity(a.home)
@@ -229,17 +235,32 @@ func (a *app) receive(args []string) int {
 		}
 	}
 
-	p, err := Open(id, msg)
+	return a.received(id, msg, *output, *printIt)
+}
+
+// received opens msg and prints or saves what's in it.
+func (a *app) received(id *age.X25519Identity, msg, output string, printIt bool) int {
+	p, used, err := a.open(id, msg)
 	if err != nil {
 		return a.fail("%v", err)
 	}
+	code := a.deliver(p, output, printIt)
+	if code == 0 {
+		if err := used(); err != nil {
+			return a.fail("%v", err)
+		}
+	}
+	return code
+}
 
+// deliver prints or saves what a message held.
+func (a *app) deliver(p Payload, output string, printIt bool) int {
 	switch p.Type {
 	case typeText:
-		if *output != "" {
-			return a.saveText(p.Data, *output)
+		if output != "" {
+			return a.saveText(p.Data, output)
 		}
-		if a.outToProgram && !*printIt {
+		if a.outToProgram && !printIt {
 			return a.fail("the secret was not printed, because output goes to a program, not a terminal, and whatever reads it (an AI agent, a log) would see it. Save it to a file with -o PATH, or print it anyway with --print.")
 		}
 		if a.tty {
@@ -251,12 +272,46 @@ func (a *app) receive(args []string) int {
 		}
 		return a.emit(out)
 	default: // typeFile
-		return a.saveFile(p, *output)
+		return a.saveFile(p, output)
 	}
 }
 
 // saveText saves a received text secret to dest, readable only by the
 // receiver, and says where it went without showing it.
+// receiveOnce prints a new one-time public key and, at a terminal, waits
+// for the message to it. Otherwise, or if the receiver quits, the key is
+// kept for cred-share receive MESSAGE, for up to 7 days.
+func (a *app) receiveOnce(rest []string) int {
+	if len(rest) > 0 {
+		return a.fail("--once makes a new key, so there's no message for it yet. Open a message to a one-time key with: cred-share receive MESSAGE")
+	}
+	id, err := newOnceKey(a.home)
+	if err != nil {
+		return a.fail("making a one-time key: %v", err)
+	}
+	key := id.Recipient().String()
+	fmt.Fprintln(a.errOut, "Your one-time public key (send it to the sender; it opens one message):")
+	if code := a.emitLine(key); code != 0 {
+		return code
+	}
+	fmt.Fprintf(a.errOut, "Fingerprint: %s  (confirm it with the sender by phone or in person)\n", Fingerprint(key))
+	later := "The one-time key is kept until it opens a message (cred-share receive MESSAGE), for up to 7 days."
+	if !a.tty {
+		fmt.Fprintln(a.errOut, later)
+		return 0
+	}
+	fmt.Fprintln(a.errOut)
+	msg, err := a.readLine("Paste the message from the sender, or press Enter to quit: ")
+	if err != nil && !errors.Is(err, io.EOF) {
+		return a.fail("reading message: %v", err)
+	}
+	if strings.TrimSpace(msg) == "" {
+		fmt.Fprintln(a.errOut, later)
+		return 0
+	}
+	return a.received(nil, msg, "", false)
+}
+
 func (a *app) saveText(data []byte, dest string) int {
 	if err := WriteNewFile(dest, data); err != nil {
 		if errors.Is(err, fs.ErrExist) {
@@ -476,12 +531,13 @@ USAGE:
     cred-share <command> [options]
 
 COMMANDS:
-    receive [-o PATH] [--print] [MESSAGE]
+    receive [-o PATH] [--print] [--once] [MESSAGE]
               Without MESSAGE: print your public key, then wait for the
               sender's message. With MESSAGE: decrypt it. Text is printed,
               or saved with -o; a file is saved (never over an existing
               file). When output goes to a program (an AI agent reading
-              it), text is only printed with --print.
+              it), text is only printed with --print. --once makes a
+              one-time key, deleted once it has opened a message.
     send [-to KEY|NAME] [-save NAME] [-type text|file] [-file PATH]
          [-template NAME]
               Encrypt a secret, or a file, to the receiver's public key and
@@ -499,6 +555,9 @@ COMMANDS:
     keygen [-f|--force]
               Generate your key pair (done for you on first receive).
               --force replaces it.
+    mcp       Run as an MCP server, for AI agents: tools that get a public
+              key, save a received secret to a file, or send a file, and
+              never return a secret.
     update    Update to the latest release: downloaded builds are replaced,
               after checking them; other installs are told the command.
     version   Print the version.

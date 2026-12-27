@@ -143,6 +143,19 @@ pbpaste | cred-share send -to age1…      # secret from a pipe, multi-line is f
 It prints a single-line message starting with `cs1.`. Send that to the
 receiver. If a chat client wraps it across lines, it still works.
 
+**A one-time key**
+
+Encrypted messages live on in chat history and AI agents' transcripts. A
+one-time key opens one message and is then deleted, so those can't be opened
+later, even if your files leak:
+
+```sh
+cred-share receive --once   # a new key for this one message; your everyday key is untouched
+```
+
+At a terminal it waits for the message. Otherwise, the key is kept until
+`cred-share receive MESSAGE` opens a message to it, for up to 7 days.
+
 **Sending to the same person again**
 
 Save the receiver's key the first time, and they won't need to send it again:
@@ -185,6 +198,18 @@ cred-share run --file-env CREDS cs1.… -- ./deploy        # a file, as a tempor
 A file secret is written to a temporary file readable only by you, and
 removed when the command ends. cred-share exits with the command's status.
 
+**As tools for an AI agent (MCP)**
+
+`cred-share mcp` is an [MCP](https://modelcontextprotocol.io) server whose
+tools never return a secret: `public_key` gives a key to share (`one_time`
+for a one-time key), `receive` saves a message's secret to a file and returns
+its path and size, and `send` encrypts a file and returns the `cs1.` message.
+Add it to Claude Code with:
+
+```sh
+claude mcp add cred-share -- cred-share mcp
+```
+
 **Check the fingerprint.** `send` shows the fingerprint of the key it
 encrypts to, and `receive` shows the fingerprint of yours. Compare them over a
 second channel (a call, in person). If someone in the chat swapped in their
@@ -194,10 +219,11 @@ own key, the fingerprints won't match.
 
 | Command | Options |
 | --- | --- |
-| `receive [MESSAGE]` | `-o PATH` where to save a received file or text secret; `--print` print a text secret even into a pipe |
+| `receive [MESSAGE]` | `-o PATH` where to save a received file or text secret; `--print` print a text secret even into a pipe; `--once` use a one-time key |
 | `send` | `-to KEY\|NAME` receiver's public key or saved name; `-save NAME` save the key; `-file PATH` send a file; `-type text\|file`; `-template NAME` ask for a common secret's fields |
 | `templates` | list the templates for `send -template`, with their fields |
 | `run [MESSAGE] -- COMMAND` | `--env NAME` pass a text secret in a variable; `--file-env NAME` pass a file as a temporary file's path |
+| `mcp` | run as an MCP server for AI agents: tools `public_key`, `receive`, `send`, which never return a secret |
 | `contacts [rm NAME]` | list saved contacts, or remove one |
 | `keygen` | `-f`, `--force` replace your key pair (messages sent to the old key become unreadable) |
 | `update` | update to the latest release (a package manager's install is told its command) |
