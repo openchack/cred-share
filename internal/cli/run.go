@@ -10,6 +10,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/openchack/cred-share/v2/internal/keyring"
 	"github.com/openchack/cred-share/v2/internal/safefile"
 )
 
@@ -37,7 +38,7 @@ func (a *app) runCommand(args []string) int {
 		return a.fail("give one of --env NAME or --file-env NAME, with NAME a variable name such as DB_PASSWORD. %s", runUsage)
 	}
 
-	id, err := loadIdentity(a.home)
+	id, err := keyring.Load(a.home)
 	if err != nil && !errors.Is(err, os.ErrNotExist) {
 		return a.fail("%v", err)
 	}

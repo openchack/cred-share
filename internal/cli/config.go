@@ -11,6 +11,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/openchack/cred-share/v2/internal/keyring"
 	"github.com/openchack/cred-share/v2/internal/safefile"
 )
 
@@ -26,7 +27,7 @@ const (
 	userParam  = "{user}"
 )
 
-func configPath(home string) string { return filepath.Join(keyDir(home), configFile) }
+func configPath(home string) string { return filepath.Join(keyring.Dir(home), configFile) }
 
 // defaultConfig is what config init writes. It parses to the built-in
 // defaults.
@@ -263,7 +264,7 @@ func (a *app) config(args []string) int {
 		}
 		return a.emit([]byte(c.String()))
 	case len(args) == 1 && args[0] == "init":
-		if err := os.MkdirAll(keyDir(a.home), 0o700); err != nil {
+		if err := os.MkdirAll(keyring.Dir(a.home), 0o700); err != nil {
 			return a.fail("%v", err)
 		}
 		if err := safefile.Write(path, []byte(defaultConfig)); err != nil {

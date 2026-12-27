@@ -7,6 +7,8 @@ import (
 	"runtime"
 	"strings"
 	"testing"
+
+	"github.com/openchack/cred-share/v2/internal/keyring"
 )
 
 func TestRunMainUsesTheHomeDirectoryAndStdin(t *testing.T) {
@@ -26,7 +28,7 @@ func TestRunMainUsesTheHomeDirectoryAndStdin(t *testing.T) {
 	if !strings.HasPrefix(out.String(), "age1") {
 		t.Errorf("stdout %q, want the public key", out.String())
 	}
-	if _, err := os.Stat(filepath.Join(home, credShareDir, identityFile)); err != nil {
+	if _, err := os.Stat(filepath.Join(home, keyring.DirName, keyring.IdentityFile)); err != nil {
 		t.Errorf("key pair not made in $HOME: %v", err)
 	}
 }

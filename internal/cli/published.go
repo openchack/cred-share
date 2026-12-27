@@ -16,6 +16,8 @@ import (
 	"slices"
 	"strings"
 	"time"
+
+	"github.com/openchack/cred-share/v2/internal/keyring"
 )
 
 // Sending to published SSH keys: -to gh:thakku reads the SSH public keys
@@ -63,7 +65,7 @@ func (a *app) resolveTo(to string, acceptNew bool) (*recipients, error) {
 
 func (a *app) resolve(to string, acceptNew, aliases bool) (*recipients, error) {
 	if strings.HasPrefix(strings.ToLower(to), "age1") {
-		_, key, err := parseRecipient(to)
+		_, key, err := keyring.ParseRecipient(to)
 		if err != nil {
 			return nil, fmt.Errorf("invalid public key: %w", err)
 		}
@@ -80,7 +82,7 @@ func (a *app) resolve(to string, acceptNew, aliases bool) (*recipients, error) {
 		return a.fromStore(cfg, store, user, acceptNew)
 	}
 	if validContactName(to) != nil {
-		_, _, err := parseRecipient(to)
+		_, _, err := keyring.ParseRecipient(to)
 		return nil, fmt.Errorf("invalid public key: %w", err)
 	}
 	cfg, _, err := loadConfig(a.home)
@@ -109,7 +111,7 @@ func (a *app) fromContacts(name string, cfg *config, acceptNew bool) (*recipient
 	}
 	if c, ok := findContact(contacts, name); ok {
 		for _, k := range c.Keys {
-			if _, _, err := parseRecipient(k); err != nil {
+			if _, _, err := keyring.ParseRecipient(k); err != nil {
 				return nil, fmt.Errorf("saved contact %s: invalid public key: %w", name, err)
 			}
 		}
@@ -273,7 +275,7 @@ func parseKeysList(body string) (keys, skipped []string) {
 		if line == "" || strings.HasPrefix(line, "#") {
 			continue
 		}
-		if _, key, err := parseSSHRecipient(line); err == nil {
+		if _, key, err := keyring.ParseSSHRecipient(line); err == nil {
 			if !slices.Contains(keys, key) {
 				keys = append(keys, key)
 			}
@@ -293,7 +295,7 @@ func parseKeysList(body string) (keys, skipped []string) {
 // loadKnownKeys reads the keys last used for each STORE:USER.
 func loadKnownKeys(home string) (map[string][]string, error) {
 	known := map[string][]string{}
-	path := filepath.Join(keyDir(home), knownKeysFile)
+	path := filepath.Join(keyring.Dir(home), knownKeysFile)
 	f, err := os.Open(path) // #nosec G304 -- a file of our own in ~/.cred-share
 	if errors.Is(err, fs.ErrNotExist) {
 		return known, nil

@@ -1,4 +1,7 @@
-package cli
+// Package keyring is the receiver's key pair in ~/.cred-share, and the
+// public keys a sender encrypts to: age X25519, post-quantum hybrid, and
+// SSH keys.
+package keyring
 
 import (
 	"encoding/base64"
@@ -16,52 +19,55 @@ import (
 	"golang.org/x/crypto/ssh"
 )
 
+// The key pair is kept in IdentityFile, in DirName in the home directory.
 const (
-	credShareDir = ".cred-share"
-	identityFile = "identity"
+	DirName      = ".cred-share"
+	IdentityFile = "identity"
 )
 
-var errKeyExists = errors.New("key pair already exists")
+// ErrExists is returned by Generate, without force, when there is a key
+// pair already.
+var ErrExists = errors.New("key pair already exists")
 
-// pqKeyLen is the length of a post-quantum (hybrid) public key, age1pq1…
-const pqKeyLen = 1959
+// PQKeyLen is the length of a post-quantum (hybrid) public key, age1pq1…
+const PQKeyLen = 1959
 
-// identity is a receiver's private key and its public key: X25519
+// Identity is a receiver's private key and its public key: X25519
 // (age1…), or post-quantum hybrid ML-KEM-768 + X25519 (age1pq1…).
-type identity struct {
+type Identity struct {
 	age.Identity
 	Public string
 }
 
-func asIdentity(i age.Identity) (*identity, bool) {
+func asIdentity(i age.Identity) (*Identity, bool) {
 	switch k := i.(type) {
 	case *age.X25519Identity:
-		return &identity{k, k.Recipient().String()}, true
+		return &Identity{k, k.Recipient().String()}, true
 	case *age.HybridIdentity:
-		return &identity{k, k.Recipient().String()}, true
+		return &Identity{k, k.Recipient().String()}, true
 	}
 	return nil, false
 }
 
-// newKey makes a key pair, post-quantum if pq, and returns it with the
+// NewKey makes a key pair, post-quantum if pq, and returns it with the
 // private key's encoding.
-func newKey(pq bool) (*identity, string, error) {
+func NewKey(pq bool) (*Identity, string, error) {
 	if pq {
 		k, err := age.GenerateHybridIdentity()
 		if err != nil {
 			return nil, "", err
 		}
-		return &identity{k, k.Recipient().String()}, k.String(), nil
+		return &Identity{k, k.Recipient().String()}, k.String(), nil
 	}
 	k, err := age.GenerateX25519Identity()
 	if err != nil {
 		return nil, "", err
 	}
-	return &identity{k, k.Recipient().String()}, k.String(), nil
+	return &Identity{k, k.Recipient().String()}, k.String(), nil
 }
 
-// parseKeyFile reads the first X25519 or post-quantum key in a key file.
-func parseKeyFile(r io.Reader, name string) (*identity, error) {
+// ParseIdentity reads the first X25519 or post-quantum key in a key file.
+func ParseIdentity(r io.Reader, name string) (*Identity, error) {
 	ids, err := age.ParseIdentities(r)
 	if err != nil {
 		return nil, fmt.Errorf("reading %s: %w", name, err)
@@ -74,14 +80,14 @@ func parseKeyFile(r io.Reader, name string) (*identity, error) {
 	return nil, fmt.Errorf("%s holds no key cred-share can use", name)
 }
 
-// parseRecipient parses a public key, X25519 or post-quantum, ignoring
+// ParseRecipient parses a public key, X25519 or post-quantum, ignoring
 // any whitespace a chat client put inside it, and returns it with its
 // canonical form. It also parses an SSH key in cred-share's one-word form,
 // TYPE:BASE64, as saved contacts hold the keys read from a key store.
-func parseRecipient(s string) (age.Recipient, string, error) {
+func ParseRecipient(s string) (age.Recipient, string, error) {
 	s = strings.Join(strings.Fields(s), "")
 	if t, b64, ok := strings.Cut(s, ":"); ok && (t == sshEd25519 || t == sshRSA) {
-		return parseSSHRecipient(t + " " + b64)
+		return ParseSSHRecipient(t + " " + b64)
 	}
 	if strings.HasPrefix(s, "age1pq1") {
 		r, err := age.ParseHybridRecipient(s)
@@ -96,10 +102,10 @@ const (
 	sshRSA     = "ssh-rsa"
 )
 
-// parseSSHRecipient parses an SSH public key, a line of authorized_keys,
+// ParseSSHRecipient parses an SSH public key, a line of authorized_keys,
 // that age can encrypt to: ssh-ed25519 or ssh-rsa. Its canonical form is
 // TYPE:BASE64, without the comment.
-func parseSSHRecipient(line string) (age.Recipient, string, error) {
+func ParseSSHRecipient(line string) (age.Recipient, string, error) {
 	pk, _, _, _, err := ssh.ParseAuthorizedKey([]byte(line))
 	if err != nil {
 		return nil, "", fmt.Errorf("malformed SSH key: %w", err)
@@ -119,25 +125,38 @@ func parseSSHRecipient(line string) (age.Recipient, string, error) {
 	return r, pk.Type() + ":" + base64.StdEncoding.EncodeToString(pk.Marshal()), nil
 }
 
-func keyDir(home string) string       { return filepath.Join(home, credShareDir) }
-func identityPath(home string) string { return filepath.Join(keyDir(home), identityFile) }
+// ReadSSHPublicKey reads an SSH public key file, such as id_ed25519.pub.
+func ReadSSHPublicKey(path string) (ssh.PublicKey, error) {
+	data, err := os.ReadFile(path) // #nosec G304 -- the receiver's own SSH public key
+	if err != nil {
+		return nil, err
+	}
+	pk, _, _, _, err := ssh.ParseAuthorizedKey(data)
+	return pk, err
+}
 
-// loadIdentity reads the receiver's private key. It returns an error
+// Dir is where cred-share keeps its files in home.
+func Dir(home string) string { return filepath.Join(home, DirName) }
+
+// IdentityPath is the receiver's private key file in home.
+func IdentityPath(home string) string { return filepath.Join(Dir(home), IdentityFile) }
+
+// Load reads the receiver's private key. It returns an error
 // wrapping fs.ErrNotExist when there is none yet.
-func loadIdentity(home string) (*identity, error) {
-	f, err := os.Open(identityPath(home))
+func Load(home string) (*Identity, error) {
+	f, err := os.Open(IdentityPath(home))
 	if err != nil {
 		return nil, err
 	}
 	defer func() { _ = f.Close() }() // read-only: nothing to lose on close
-	return parseKeyFile(f, identityPath(home))
+	return ParseIdentity(f, IdentityPath(home))
 }
 
-// generateIdentity creates a new key pair. Without force it refuses to
+// Generate creates a new key pair. Without force it refuses to
 // replace an existing one, since that makes messages already sent to the
 // old key unreadable.
-func generateIdentity(home string, force, pq bool) (*identity, error) {
-	dir := keyDir(home)
+func Generate(home string, force, pq bool) (*Identity, error) {
+	dir := Dir(home)
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return nil, err
 	}
@@ -147,14 +166,14 @@ func generateIdentity(home string, force, pq bool) (*identity, error) {
 		return nil, err
 	}
 
-	path := identityPath(home)
+	path := IdentityPath(home)
 	if _, err := os.Stat(path); err == nil && !force {
-		return nil, errKeyExists
+		return nil, ErrExists
 	} else if err != nil && !errors.Is(err, fs.ErrNotExist) {
 		return nil, err
 	}
 
-	id, secret, err := newKey(pq)
+	id, secret, err := NewKey(pq)
 	if err != nil {
 		return nil, err
 	}
@@ -165,7 +184,7 @@ func generateIdentity(home string, force, pq bool) (*identity, error) {
 
 	// Write a sibling and rename over the old key, so a failure part way
 	// never leaves a truncated key behind.
-	tmp, err := os.CreateTemp(dir, identityFile+".tmp*")
+	tmp, err := os.CreateTemp(dir, IdentityFile+".tmp*")
 	if err != nil {
 		return nil, err
 	}
@@ -188,16 +207,16 @@ func generateIdentity(home string, force, pq bool) (*identity, error) {
 	return id, nil
 }
 
-// loadOrGenerateIdentity returns the existing key pair, creating one on
+// LoadOrGenerate returns the existing key pair, creating one on
 // first use.
-func loadOrGenerateIdentity(home string) (id *identity, created bool, err error) {
-	id, err = loadIdentity(home)
+func LoadOrGenerate(home string) (id *Identity, created bool, err error) {
+	id, err = Load(home)
 	if err == nil {
 		return id, false, nil
 	}
 	if !errors.Is(err, fs.ErrNotExist) {
 		return nil, false, err
 	}
-	id, err = generateIdentity(home, false, false)
+	id, err = Generate(home, false, false)
 	return id, err == nil, err
 }

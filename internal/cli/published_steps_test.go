@@ -18,6 +18,8 @@ import (
 
 	"github.com/cucumber/godog"
 	"golang.org/x/crypto/ssh"
+
+	"github.com/openchack/cred-share/v2/internal/keyring"
 )
 
 // keyHost stands in for GitHub, GitLab and any other server that publishes
@@ -254,7 +256,7 @@ func (w *world) askedPassphraseHidden() error {
 }
 
 func canonicalSSH(line string) (string, error) {
-	_, key, err := parseRecipient(sshKeyArg(line))
+	_, key, err := keyring.ParseRecipient(sshKeyArg(line))
 	return key, err
 }
 

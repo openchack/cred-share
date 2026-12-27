@@ -9,11 +9,13 @@ import (
 	"time"
 
 	"github.com/cucumber/godog"
+
+	"github.com/openchack/cred-share/v2/internal/keyring"
 )
 
 func (w *world) sharesOnceKey() error {
 	if w.receiverIdentity == nil {
-		w.receiverIdentity, _ = os.ReadFile(identityPath(w.receiver.home))
+		w.receiverIdentity, _ = os.ReadFile(keyring.IdentityPath(w.receiver.home))
 	}
 	r := w.run(w.receiver, "", "receive", "--once")
 	if err := w.ok(); err != nil {
@@ -27,7 +29,7 @@ func (w *world) sharesOnceKey() error {
 }
 
 func (w *world) onceKeyFiles() ([]string, error) {
-	return filepath.Glob(filepath.Join(keyDir(w.receiver.home), onceDirName, "*"+onceKeySuffix))
+	return filepath.Glob(filepath.Join(keyring.Dir(w.receiver.home), onceDirName, "*"+onceKeySuffix))
 }
 
 func (w *world) noOnceKeysLeft() error {
@@ -46,7 +48,7 @@ func (w *world) onceKeyNotEveryday() error {
 }
 
 func (w *world) everydayUnchanged() error {
-	now, err := os.ReadFile(identityPath(w.receiver.home))
+	now, err := os.ReadFile(keyring.IdentityPath(w.receiver.home))
 	if err != nil {
 		return err
 	}

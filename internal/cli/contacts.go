@@ -10,6 +10,8 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+
+	"github.com/openchack/cred-share/v2/internal/keyring"
 )
 
 // Saved contacts: a sender keeps a receiver's public key under a name, so
@@ -21,7 +23,7 @@ import (
 
 const contactsFile = "contacts"
 
-func contactsPath(home string) string { return filepath.Join(keyDir(home), contactsFile) }
+func contactsPath(home string) string { return filepath.Join(keyring.Dir(home), contactsFile) }
 
 type contact struct {
 	Name string
@@ -95,7 +97,7 @@ func saveContacts(home string, cs []contact) error {
 // user. It writes a sibling and renames it over the old file, so a failure
 // part way never loses what was there.
 func replaceFile(home, name, text string) error {
-	dir := keyDir(home)
+	dir := keyring.Dir(home)
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return err
 	}

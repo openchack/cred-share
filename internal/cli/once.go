@@ -12,6 +12,7 @@ import (
 
 	"filippo.io/age"
 
+	"github.com/openchack/cred-share/v2/internal/keyring"
 	"github.com/openchack/cred-share/v2/internal/safefile"
 )
 
@@ -26,19 +27,19 @@ const (
 	onceTTL       = 7 * 24 * time.Hour
 )
 
-func onceDir(home string) string { return filepath.Join(keyDir(home), onceDirName) }
+func onceDir(home string) string { return filepath.Join(keyring.Dir(home), onceDirName) }
 
 // newOnceKey makes a one-time key pair and keeps its private key, readable
 // only by the receiver, until it's used.
-func newOnceKey(home string, pq bool) (*identity, error) {
+func newOnceKey(home string, pq bool) (*keyring.Identity, error) {
 	dir := onceDir(home)
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return nil, err
 	}
-	if err := os.Chmod(keyDir(home), 0o700); err != nil { // #nosec G302 -- owner-only directory
+	if err := os.Chmod(keyring.Dir(home), 0o700); err != nil { // #nosec G302 -- owner-only directory
 		return nil, err
 	}
-	id, secret, err := newKey(pq)
+	id, secret, err := keyring.NewKey(pq)
 	if err != nil {
 		return nil, err
 	}
@@ -52,7 +53,7 @@ func newOnceKey(home string, pq bool) (*identity, error) {
 
 type onceKey struct {
 	path string
-	id   *identity
+	id   *keyring.Identity
 }
 
 // onceKeys returns the unused one-time keys, deleting any that expired.
@@ -76,7 +77,7 @@ func onceKeys(home string, now time.Time) (keys []onceKey, expired int, err erro
 		if err != nil {
 			return nil, expired, err
 		}
-		id, err := parseKeyFile(strings.NewReader(string(data)), p)
+		id, err := keyring.ParseIdentity(strings.NewReader(string(data)), p)
 		if err != nil {
 			return nil, expired, err
 		}
@@ -100,7 +101,7 @@ func removeOnceKey(home, path string) error {
 // saved or handed on: it deletes a one-time key that opened the message.
 // Until then the key is kept, so a secret that couldn't be delivered (a
 // file that exists, output that isn't printed) isn't lost with it.
-func (a *app) open(id *identity, msg string) (p Payload, used func() error, err error) {
+func (a *app) open(id *keyring.Identity, msg string) (p Payload, used func() error, err error) {
 	noop := func() error { return nil }
 	if id != nil {
 		if p, err = Open(id, msg); err == nil || !notForKey(err) {

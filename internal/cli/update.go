@@ -22,6 +22,8 @@ import (
 	"time"
 
 	"golang.org/x/mod/semver"
+
+	"github.com/openchack/cred-share/v2/internal/keyring"
 )
 
 // Where releases are, on GitHub.
@@ -128,7 +130,7 @@ func (u *updater) latest(ctx context.Context) (string, error) {
 
 // --- the weekly check --------------------------------------------------------
 
-func checkFile(home string) string { return filepath.Join(keyDir(home), "update-check") }
+func checkFile(home string) string { return filepath.Join(keyring.Dir(home), "update-check") }
 
 // due reports whether the weekly check should run now.
 func (u *updater) due(home string) bool {
@@ -153,7 +155,7 @@ func (u *updater) check(home string) string {
 	if err != nil {
 		return ""
 	}
-	if err := os.MkdirAll(keyDir(home), 0o700); err == nil {
+	if err := os.MkdirAll(keyring.Dir(home), 0o700); err == nil {
 		_ = os.WriteFile(checkFile(home), []byte(u.now().UTC().Format(time.RFC3339)+"\n"), 0o600)
 	}
 	if !newer(latest, u.current) {

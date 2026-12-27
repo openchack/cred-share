@@ -11,6 +11,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/openchack/cred-share/v2/internal/keyring"
 	"github.com/openchack/cred-share/v2/internal/safefile"
 )
 
@@ -208,14 +209,14 @@ func (a *app) mcpCall(name string, raw json.RawMessage) (string, map[string]any,
 }
 
 func (a *app) mcpPublicKey(oneTime, pq bool) (string, map[string]any, error) {
-	var id *identity
+	var id *keyring.Identity
 	var err error
 	kind := "Your public key"
 	if oneTime {
 		id, err = newOnceKey(a.home, pq)
 		kind = "A one-time public key (it opens one message, then is deleted)"
 	} else {
-		id, _, err = loadOrGenerateIdentity(a.home)
+		id, _, err = keyring.LoadOrGenerate(a.home)
 	}
 	if err != nil {
 		return "", nil, err
@@ -230,7 +231,7 @@ func (a *app) mcpReceive(msg, path string) (string, map[string]any, error) {
 	if strings.TrimSpace(msg) == "" {
 		return "", nil, errors.New("message is required")
 	}
-	id, err := loadIdentity(a.home)
+	id, err := keyring.Load(a.home)
 	if err != nil && !errors.Is(err, fs.ErrNotExist) {
 		return "", nil, err
 	}
