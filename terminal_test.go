@@ -35,7 +35,7 @@ func TestInteractiveExchange(t *testing.T) {
 	if s.code != 0 {
 		t.Fatalf("send: %s", s.stderr)
 	}
-	for _, want := range []string{"Receiver's public key", "Secret (input hidden)", "Receiver key fingerprint"} {
+	for _, want := range []string{"Receiver's public key", "Secret (input hidden)"} {
 		if !strings.Contains(s.stderr, want) {
 			t.Errorf("send didn't show %q: %s", want, s.stderr)
 		}

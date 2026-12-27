@@ -220,7 +220,7 @@ func (a *app) mcpPublicKey(oneTime, pq bool) (string, map[string]any, error) {
 	}
 	key := id.Public
 	fp := Fingerprint(key)
-	text := fmt.Sprintf("%s:\n%s\nFingerprint: %s. Give the key to the sender; the user should confirm the fingerprint with them by phone or in person.", kind, key, fp)
+	text := fmt.Sprintf("%s:\n%s\nFingerprint: %s. Give the key to the sender.", kind, key, fp)
 	return text, map[string]any{"public_key": key, "fingerprint": fp, "one_time": oneTime}, nil
 }
 

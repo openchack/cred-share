@@ -26,9 +26,6 @@ and Makku saves it. The next day only the encrypted message crosses the chat.
 - **Built on [age](https://age-encryption.org):** X25519 and
   ChaCha20-Poly1305. The secret, its type and the file name are encrypted and
   authenticated together, so a damaged or altered message is rejected.
-- **A fingerprint to compare:** both sides see a short fingerprint of the
-  receiver's key. Check it on a call or in person, and a key swapped in the
-  chat is caught.
 - **Saved contacts:** `-save thakku` keeps the receiver's key, so next time
   `cred-share send -to thakku` is enough and they don't send their key again.
   A saved name never switches to a different key.
@@ -111,7 +108,7 @@ cred-share receive
 ```
 
 The first run creates your key pair in `~/.cred-share`. It prints your public
-key (`age1…`) and a fingerprint, then waits. Send the key to the sender and
+key (`age1…`), then waits. Send the key to the sender and
 paste back the message they return. You can also decrypt later:
 
 ```sh
@@ -224,22 +221,17 @@ Add it to Claude Code with:
 claude mcp add cred-share -- cred-share mcp
 ```
 
-**Check the fingerprint.** `send` shows the fingerprint of the key it
-encrypts to, and `receive` shows the fingerprint of yours. Compare them over a
-second channel (a call, in person). If someone in the chat swapped in their
-own key, the fingerprints won't match.
-
 ### Commands
 
 | Command | Options |
 | --- | --- |
-| `receive [MESSAGE]` | `-o PATH` where to save a received file or text secret; `--print` print a text secret even into a pipe; `--once` use a one-time key |
-| `send` | `-to KEY\|NAME` receiver's public key or saved name; `-save NAME` save the key; `-file PATH` send a file; `-type text\|file`; `-template NAME` ask for a common secret's fields |
+| `receive [MESSAGE]` | `-o PATH` where to save a received file or text secret; `--print` print a text secret even into a pipe; `--once` use a one-time key; `--fingerprint` show the key's fingerprint |
+| `send` | `-to KEY\|NAME` receiver's public key or saved name; `-save NAME` save the key; `-file PATH` send a file; `-type text\|file`; `-template NAME` ask for a common secret's fields; `--fingerprint` show the key's fingerprint |
 | `templates` | list the templates for `send -template`, with their fields |
 | `run [MESSAGE] -- COMMAND` | `--env NAME` pass a text secret in a variable; `--file-env NAME` pass a file as a temporary file's path |
 | `mcp` | run as an MCP server for AI agents: tools `public_key`, `receive`, `send`, which never return a secret |
 | `contacts [rm NAME]` | list saved contacts, or remove one |
-| `keygen` | `-f`, `--force` replace your key pair (messages sent to the old key become unreadable) |
+| `keygen` | `-f`, `--force` replace your key pair (messages sent to the old key become unreadable); `--pq` post-quantum; `--fingerprint` |
 | `update` | update to the latest release (a package manager's install is told its command) |
 | `version`, `help` | |
 
@@ -294,8 +286,6 @@ the chat: whatever you print goes into your context and the transcript.
   to send its contents as text), and give the user the `cs1.` message.
 - Use these non-interactive forms; don't run bare `cred-share receive` or
   `cred-share send`, which wait for input you can't type.
-- Ask the user to compare the key fingerprint with the other person by phone
-  or in person.
 ```
 
 ## How it works
@@ -318,7 +308,8 @@ read it.
 - The secret is only as safe as the two computers at either end. Anyone with
   access to the receiver's computer can read the saved file or the screen.
 - Someone with access to the chat could swap in their own key. If that
-  matters, compare the fingerprint on a call.
+  matters, add `--fingerprint` to `receive` and `send` and check on a call
+  that both show the same one.
 - Rotate the secret after sharing it, if you can.
 - Once a week, cred-share asks GitHub for the latest version when you run it
   in a terminal, and tells you if there's a newer one. Nothing about you or

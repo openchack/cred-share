@@ -24,7 +24,7 @@ func TestAgentInstructionsSnippet(t *testing.T) {
 	if !strings.Contains(string(readme), "```markdown\n"+string(snippet)+"```") {
 		t.Error("README.md doesn't hold docs/agent-instructions.md as it is")
 	}
-	for _, want := range []string{"Never print a secret", "`cat`", "receive --once", "receive -o PATH MESSAGE", "run --env NAME MESSAGE -- COMMAND", "send -to NAME -file PATH", "non-interactive", "fingerprint"} {
+	for _, want := range []string{"Never print a secret", "`cat`", "receive --once", "receive -o PATH MESSAGE", "run --env NAME MESSAGE -- COMMAND", "send -to NAME -file PATH", "non-interactive"} {
 		if !strings.Contains(string(snippet), want) {
 			t.Errorf("the snippet doesn't say %q", want)
 		}

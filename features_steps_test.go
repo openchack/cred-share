@@ -217,6 +217,39 @@ func (w *world) messageLacks(s string) error {
 	return nil
 }
 
+func (w *world) receiverAsksForKeyWithFingerprint() error {
+	r := w.run(w.receiver, "", "receive", "--fingerprint")
+	if err := w.ok(); err != nil {
+		return err
+	}
+	m := fingerprintRE.FindStringSubmatch(r.stderr)
+	if m == nil {
+		return fmt.Errorf("no fingerprint shown: %s", r.stderr)
+	}
+	w.receiverFingerprint = m[1]
+	return nil
+}
+
+func (w *world) sendSecretWithFingerprint(secret string) error {
+	r := w.run(w.sender, w.key+"\n"+secret, "send", "--fingerprint")
+	if r.code == 0 {
+		w.msg = strings.TrimSpace(r.stdout)
+	}
+	return nil
+}
+
+func (w *world) noFingerprintShown() error {
+	if err := w.ok(); err != nil {
+		return err
+	}
+	if w.receiverFingerprint != "" || fpOnly.MatchString(w.last.stderr) {
+		return fmt.Errorf("a fingerprint was shown (receiver %q, sender %q)", w.receiverFingerprint, w.last.stderr)
+	}
+	return nil
+}
+
+var fpOnly = regexp.MustCompile(`[0-9a-f]{4}(?:-[0-9a-f]{4}){3}`)
+
 func (w *world) senderShownFingerprint() error {
 	if w.receiverFingerprint == "" {
 		return fmt.Errorf("the receiver was shown no fingerprint")
@@ -520,6 +553,9 @@ func InitializeScenario(sc *godog.ScenarioContext) {
 	sc.Step(`^the sender gets a message that starts with "([^"]*)"$`, w.messageStartsWith)
 	sc.Step(`^the message does not contain "([^"]*)"$`, w.messageLacks)
 	sc.Step(`^the sender is shown the receiver's fingerprint$`, w.senderShownFingerprint)
+	sc.Step(`^the receiver asks for their public key with --fingerprint$`, w.receiverAsksForKeyWithFingerprint)
+	sc.Step(`^the sender sends the secret "([^"]*)" with --fingerprint$`, w.sendSecretWithFingerprint)
+	sc.Step(`^neither side was shown a fingerprint$`, w.noFingerprintShown)
 
 	// Saved contacts.
 	sc.Step(`^the sender sends the secret "([^"]*)", saving the key as "([^"]*)"$`, w.sendSecretSaving)
