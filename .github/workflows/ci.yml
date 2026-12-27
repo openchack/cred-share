@@ -140,7 +140,7 @@ jobs:
           go-version-file: go.mod
           cache-dependency-path: |
             go.sum
-            fuzz_test.go
+            internal/cli/fuzz_test.go
       - run: make fuzz FUZZTIME=10s
 
   # Runs the open-source gitleaks CLI directly rather than
