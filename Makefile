@@ -53,3 +53,12 @@ check: fmt vet build test lint vulncheck sast
 .PHONY: demo
 demo:
 	go run ./hack/demos
+
+# Re-render docs/cred-share-social-card.png, the repository's social preview
+# (Settings > General > Social preview), from its SVG with headless Chrome.
+# GitHub has no API for it: upload the PNG there by hand after changing it.
+CHROME ?= /Applications/Google Chrome.app/Contents/MacOS/Google Chrome
+.PHONY: social-card
+social-card:
+	"$(CHROME)" --headless --disable-gpu --hide-scrollbars --window-size=1200,630 --virtual-time-budget=5000 \
+		--screenshot=docs/cred-share-social-card.png "file://$(CURDIR)/docs/cred-share-social-card.svg"
