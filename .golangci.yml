@@ -18,3 +18,8 @@ linters:
       # X25519 stays the default until a release decides otherwise (#5).
       - linters: [staticcheck]
         text: "SA1019: filippo.io/age\\.(ParseX25519Recipient|GenerateX25519Identity|ParseX25519Identity)"
+      # agessh deprecates SSH recipients for the same reason. Sending to the
+      # SSH keys someone publishes (-to gh:USER) is an opt-in convenience
+      # (#43); the README says they aren't post-quantum.
+      - linters: [staticcheck]
+        text: "SA1019: filippo.io/age/agessh\\.(NewEd25519Recipient|NewRSARecipient)"

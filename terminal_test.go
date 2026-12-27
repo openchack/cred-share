@@ -179,7 +179,7 @@ func TestUnusableKeyDirectory(t *testing.T) {
 			t.Errorf("%v: code %d, stderr %q", args, r.code, r.stderr)
 		}
 	}
-	if err := saveContacts(home, []contact{{Name: "a", Key: "age1x"}}); err == nil {
+	if err := saveContacts(home, []contact{{Name: "a", Keys: []string{"age1x"}}}); err == nil {
 		t.Error("saveContacts into a file should fail")
 	}
 }

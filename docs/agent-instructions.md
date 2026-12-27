@@ -13,5 +13,7 @@ the chat: whatever you print goes into your context and the transcript.
 - Send: write the secret to a file without printing it, then run
   `cred-share send -to NAME -file PATH` (or `cred-share send -to NAME < PATH`
   to send its contents as text), and give the user the `cs1.` message.
+  `-to gh:USER` or `-to gl:USER` sends to the SSH keys someone publishes on
+  GitHub or GitLab.
 - Use these non-interactive forms; don't run bare `cred-share receive` or
   `cred-share send`, which wait for input you can't type.

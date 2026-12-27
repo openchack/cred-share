@@ -20,6 +20,9 @@ type person struct {
 	home, dir string
 	broken    bool // stdout fails every write
 	piped     bool // stdout is a pipe to a program, as an AI agent reads it
+
+	passphrase  string // their SSH key's; set, they run cred-share at a terminal
+	hiddenReads int    // how many times cred-share read input without echo
 }
 
 type stepResult struct {
@@ -47,6 +50,10 @@ type world struct {
 
 	inst installed // cred-share as installed, for the update scenarios
 	rel  *releases
+
+	host   *keyHost // GitHub, GitLab and other servers of SSH keys
+	sshPub string   // the receiver's SSH public key, as published
+	cfg    cfg      // the sender's config file, as a scenario sets it
 }
 
 var fingerprintRE = regexp.MustCompile(`Fingerprint: ([0-9a-f]{4}(?:-[0-9a-f]{4}){3})`)
@@ -70,6 +77,14 @@ func (w *world) run(p *person, stdin string, args ...string) stepResult {
 		a.out = brokenWriter{}
 	}
 	a.outToProgram = p.piped
+	a.keysClient = w.host.client()
+	if p.passphrase != "" {
+		a.tty = true
+		a.readHidden = func() ([]byte, error) {
+			p.hiddenReads++
+			return []byte(p.passphrase), nil
+		}
+	}
 	old, err := os.Getwd()
 	if err == nil && os.Chdir(p.dir) == nil {
 		defer func() { _ = os.Chdir(old) }()
@@ -523,12 +538,14 @@ func InitializeScenario(sc *godog.ScenarioContext) {
 		*w = world{}
 		root, err := os.MkdirTemp("", "cred-share-bdd-")
 		w.root = root
+		w.host = &keyHost{}
 		return ctx, err
 	})
 	sc.After(func(ctx context.Context, _ *godog.Scenario, err error) (context.Context, error) {
 		if w.rel != nil {
 			w.rel.srv.Close()
 		}
+		w.host.close()
 		_ = os.RemoveAll(w.root)
 		return ctx, err
 	})
@@ -602,4 +619,5 @@ func InitializeScenario(sc *godog.ScenarioContext) {
 	initTemplateSteps(sc, w)
 	initRunSteps(sc, w)
 	initOnceSteps(sc, w)
+	initPublishedKeySteps(sc, w)
 }

@@ -21,7 +21,7 @@ type result struct {
 func runCLI(t *testing.T, home string, stdin string, args ...string) result {
 	t.Helper()
 	var out, errOut bytes.Buffer
-	a := &app{home: home, in: strings.NewReader(stdin), out: &out, errOut: &errOut}
+	a := &app{home: home, in: strings.NewReader(stdin), out: &out, errOut: &errOut, keysClient: (&keyHost{}).client()}
 	code := a.run(args)
 	return result{code: code, stdout: out.String(), stderr: errOut.String()}
 }
