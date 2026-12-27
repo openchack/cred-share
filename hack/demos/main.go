@@ -3,7 +3,7 @@
 // sender), each at their own computer: a chat with the other person above
 // their terminal.
 //
-// The key, fingerprints and messages are real: demos builds cred-share,
+// The key and messages are real: demos builds cred-share,
 // runs the whole exchange with a separate home directory for each of
 // them, and checks that Thakku gets both secrets back. The prompts the
 // terminals show are the ones cred-share prints on a terminal (cli.go).
@@ -24,7 +24,6 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"regexp"
 	"sort"
 	"strings"
 )
@@ -81,13 +80,10 @@ func main() {
 
 // recording is what the real exchange printed.
 type recording struct {
-	key, fingerprint string
-	msg1, msg2       string
-	sendSaved        []string // Makku's status lines, first send
-	sendByName       string   // Makku's fingerprint line, sending to a saved name
+	key        string
+	msg1, msg2 string
+	sendSaved  []string // Makku's status lines, first send
 }
-
-var fpRE = regexp.MustCompile(`[0-9a-f]{4}(?:-[0-9a-f]{4}){3}`)
 
 func record() recording {
 	tmp, err := os.MkdirTemp("", "cred-share-demo-")
@@ -120,8 +116,7 @@ func record() recording {
 
 	var r recording
 	var errOut string
-	r.key, errOut = run(thakku, "", "receive")
-	r.fingerprint = fpRE.FindString(errOut)
+	r.key, _ = run(thakku, "", "receive")
 
 	r.msg1, errOut = run(makku, secret1, "send", "-to", r.key, "-save", "thakku")
 	for _, l := range strings.Split(strings.TrimSpace(errOut), "\n") {
@@ -129,21 +124,16 @@ func record() recording {
 			r.sendSaved = append(r.sendSaved, l)
 		}
 	}
-	if got, _ := run(thakku, r.msg1, "receive"); got != secret1 {
+	if got, _ := run(thakku, r.msg1, "receive", "--print"); got != secret1 {
 		log.Fatalf("Thakku got %q, want %q", got, secret1)
 	}
 
-	r.msg2, errOut = run(makku, secret2, "send", "-to", "thakku")
-	for _, l := range strings.Split(errOut, "\n") {
-		if strings.HasPrefix(l, "Receiver key fingerprint:") {
-			r.sendByName = l
-		}
-	}
-	if got, _ := run(thakku, "", "receive", r.msg2); got != secret2 {
+	r.msg2, _ = run(makku, secret2, "send", "-to", "thakku")
+	if got, _ := run(thakku, "", "receive", "--print", r.msg2); got != secret2 {
 		log.Fatalf("Thakku got %q, want %q", got, secret2)
 	}
-	if fpRE.FindString(r.sendByName) != r.fingerprint || len(r.sendSaved) != 1 {
-		log.Fatalf("unexpected output: %q, %q", r.sendByName, r.sendSaved)
+	if len(r.sendSaved) != 1 {
+		log.Fatalf("unexpected output: %q", r.sendSaved)
 	}
 	return r
 }
@@ -471,8 +461,6 @@ func script(r recording, total, phase2 float64) demo {
 		return post
 	}
 
-	fpConfirmReceive := wrapWords(fmt.Sprintf("Fingerprint: %s  (confirm it with the sender by phone or in person)", r.fingerprint))
-	fpConfirmSend := wrapWords(fmt.Sprintf("Receiver key fingerprint: %s  (confirm it with the receiver by phone or in person)", r.fingerprint))
 	msg1, msg2 := short(r.msg1, cols-8), short(r.msg2, cols-8)
 
 	// Day one: Thakku asks; Makku won't paste a password into the chat.
@@ -483,7 +471,6 @@ func script(r recording, total, phase2 float64) demo {
 	at = thakku.prompt(t, d.termsAt+sec(0.4), phase2, "cred-share receive")
 	thakku.out(t, at+sec(0.3), phase2, muted, "Your public key (send it to the sender):")
 	thakku.out(t, at+sec(0.3), phase2, plain, r.key)
-	thakku.out(t, at+sec(0.3), phase2, muted, fpConfirmReceive...)
 	thakku.row++ // the blank line before the paste prompt
 	thakkuPrompt := at + sec(0.3)
 	keyInChat := paste(at+sec(1.0), "Thakku", r.key)
@@ -491,7 +478,6 @@ func script(r recording, total, phase2 float64) demo {
 	at = makku.prompt(t, keyInChat+sec(0.8), phase2, "cred-share send -save thakku")
 	pasteKey := at + sec(0.9)
 	makku.pasted(t, at+sec(0.3), pasteKey, phase2, "Receiver's public key, or a saved name: ", r.key)
-	makku.out(t, pasteKey+sec(0.4), phase2, muted, fpConfirmSend...)
 	secretAt := pasteKey + sec(0.9)
 	makku.out(t, secretAt, phase2, muted, "Secret (input hidden): ")
 	savedAt := secretAt + sec(1.6)
@@ -514,7 +500,6 @@ func script(r recording, total, phase2 float64) demo {
 	at = say(phase2Now+sec(0.6), "Thakku", "Morning! Could I get the deploy token too?")
 	at = say(at+sec(0.8), "Makku", "On it. I saved your key last time, no need to send it again.")
 	at = makku.prompt(t, at+sec(1.0), total, "cred-share send -to thakku")
-	makku.out(t, at+sec(0.3), total, good, r.sendByName)
 	makku.out(t, at+sec(0.8), total, muted, "Secret (input hidden): ")
 	sent2 := at + sec(2.4)
 	makku.out(t, sent2, total, muted, "Send this message to the receiver:")

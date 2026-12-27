@@ -116,8 +116,8 @@ func TestSendReceiveTextWithSpaces(t *testing.T) {
 	if !strings.HasPrefix(msg, messagePrefix) {
 		t.Fatalf("send stdout should be only the message, got %q", s.stdout)
 	}
-	if !strings.Contains(s.stderr, Fingerprint(key)) {
-		t.Errorf("send should show the receiver key fingerprint, stderr: %s", s.stderr)
+	if strings.Contains(s.stderr, Fingerprint(key)) {
+		t.Errorf("send showed the fingerprint without --fingerprint, stderr: %s", s.stderr)
 	}
 
 	// As an argument.
@@ -321,5 +321,25 @@ func TestStdoutWriteFailureFails(t *testing.T) {
 				t.Errorf("stderr should say the output could not be written, got: %s", errOut.String())
 			}
 		})
+	}
+}
+
+// --fingerprint shows the key's fingerprint; without it, none is shown.
+func TestFingerprintFlag(t *testing.T) {
+	for _, args := range [][]string{{"keygen"}, {"receive", "--once"}, {"receive"}} {
+		for _, show := range []bool{false, true} {
+			a := args
+			if show {
+				a = append(append([]string{}, args...), "--fingerprint")
+			}
+			r := runCLI(t, t.TempDir(), "", a...)
+			if r.code != 0 {
+				t.Fatalf("%v: %d %s", a, r.code, r.stderr)
+			}
+			key := strings.TrimSpace(strings.SplitN(r.stdout, "\n", 2)[0])
+			if got := strings.Contains(r.stderr, Fingerprint(key)); got != show {
+				t.Errorf("%v: fingerprint shown = %v, want %v: %s", a, got, show, r.stderr)
+			}
+		}
 	}
 }

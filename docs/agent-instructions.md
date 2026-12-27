@@ -15,5 +15,3 @@ the chat: whatever you print goes into your context and the transcript.
   to send its contents as text), and give the user the `cs1.` message.
 - Use these non-interactive forms; don't run bare `cred-share receive` or
   `cred-share send`, which wait for input you can't type.
-- Ask the user to compare the key fingerprint with the other person by phone
-  or in person.

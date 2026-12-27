@@ -10,13 +10,11 @@ import (
 )
 
 func fakeRecording() recording {
-	key := "age1" + strings.Repeat("q", 58)
-	fp := "1a2b-3c4d-5e6f-7a8b"
 	return recording{
-		key: key, fingerprint: fp,
-		msg1: "cs1." + strings.Repeat("A", 400), msg2: "cs1." + strings.Repeat("B", 400),
-		sendSaved:  []string{"Saved as thakku. Next time: cred-share send -to thakku"},
-		sendByName: "Receiver key fingerprint: " + fp + "  (saved as thakku)",
+		key:       "age1" + strings.Repeat("q", 58),
+		msg1:      "cs1." + strings.Repeat("A", 400),
+		msg2:      "cs1." + strings.Repeat("B", 400),
+		sendSaved: []string{"Saved as thakku. Next time: cred-share send -to thakku"},
 	}
 }
 
@@ -46,7 +44,7 @@ func TestEveryAnimatedClassHasARule(t *testing.T) {
 
 func TestDemoShowsTheSavedContactFlow(t *testing.T) {
 	svg := render(fakeRecording())
-	for _, want := range []string{"cred-share send -save thakku", "cred-share send -to thakku", "Next day", "(saved as thakku)", "prefers-reduced-motion"} {
+	for _, want := range []string{"cred-share send -save thakku", "cred-share send -to thakku", "Next day", "prefers-reduced-motion"} {
 		if !strings.Contains(svg, want) {
 			t.Errorf("demo lacks %q", want)
 		}

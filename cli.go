@@ -156,6 +156,7 @@ func (a *app) keygen(args []string) int {
 	fs.BoolVar(&force, "f", false, "replace the existing key pair")
 	fs.BoolVar(&force, "force", false, "replace the existing key pair")
 	pq := fs.Bool("pq", false, "make a post-quantum key (age1pq1..., 1,959 characters to share)")
+	showFP := fs.Bool("fingerprint", false, "also show the key's fingerprint, to compare with the other person on a call")
 	if code, ok := parseFlags(fs, args); !ok {
 		return code
 	}
@@ -169,7 +170,9 @@ func (a *app) keygen(args []string) int {
 	}
 	key := id.Public
 	fmt.Fprintf(a.errOut, "Key pair generated in %s\n", keyDir(a.home))
-	fmt.Fprintf(a.errOut, "Fingerprint: %s\n", Fingerprint(key))
+	if *showFP {
+		fmt.Fprintf(a.errOut, "Fingerprint: %s\n", Fingerprint(key))
+	}
 	return a.emitLine(key)
 }
 
@@ -179,11 +182,12 @@ func (a *app) receive(args []string) int {
 	printIt := fs.Bool("print", false, "print a text secret even when output goes to a program, such as an AI agent")
 	once := fs.Bool("once", false, "make a one-time key: it opens one message, then is deleted")
 	pq := fs.Bool("pq", false, "with --once, make the one-time key post-quantum (age1pq1..., 1,959 characters to share)")
+	showFP := fs.Bool("fingerprint", false, "also show the key's fingerprint, to compare with the other person on a call")
 	if code, ok := parseFlags(fs, args); !ok {
 		return code
 	}
 	if *once {
-		return a.receiveOnce(fs.Args(), *pq)
+		return a.receiveOnce(fs.Args(), *pq, *showFP)
 	}
 	if *pq {
 		return a.fail("--pq is for a one-time key, with --once. For a post-quantum everyday key, run: cred-share keygen --pq --force")
@@ -216,7 +220,7 @@ func (a *app) receive(args []string) int {
 			if code := a.emitLine(key); code != 0 {
 				return code
 			}
-			fmt.Fprintf(a.errOut, "Fingerprint: %s  (confirm it with the sender by phone or in person)\n", Fingerprint(key))
+			a.fingerprint(*showFP, key)
 			return 0
 		}
 	}
@@ -227,7 +231,8 @@ func (a *app) receive(args []string) int {
 		if code := a.emitLine(key); code != 0 {
 			return code
 		}
-		fmt.Fprintf(a.errOut, "Fingerprint: %s  (confirm it with the sender by phone or in person)\n\n", Fingerprint(key))
+		a.fingerprint(*showFP, key)
+		fmt.Fprintln(a.errOut)
 
 		msg, err = a.readLine("Paste the message from the sender, or press Enter to quit: ")
 		if err != nil && !errors.Is(err, io.EOF) {
@@ -284,7 +289,7 @@ func (a *app) deliver(p Payload, output string, printIt bool) int {
 // receiveOnce prints a new one-time public key and, at a terminal, waits
 // for the message to it. Otherwise, or if the receiver quits, the key is
 // kept for cred-share receive MESSAGE, for up to 7 days.
-func (a *app) receiveOnce(rest []string, pq bool) int {
+func (a *app) receiveOnce(rest []string, pq, showFP bool) int {
 	if len(rest) > 0 {
 		return a.fail("--once makes a new key, so there's no message for it yet. Open a message to a one-time key with: cred-share receive MESSAGE")
 	}
@@ -297,7 +302,7 @@ func (a *app) receiveOnce(rest []string, pq bool) int {
 	if code := a.emitLine(key); code != 0 {
 		return code
 	}
-	fmt.Fprintf(a.errOut, "Fingerprint: %s  (confirm it with the sender by phone or in person)\n", Fingerprint(key))
+	a.fingerprint(showFP, key)
 	later := "The one-time key is kept until it opens a message (cred-share receive MESSAGE), for up to 7 days."
 	if !a.tty {
 		fmt.Fprintln(a.errOut, later)
@@ -313,6 +318,15 @@ func (a *app) receiveOnce(rest []string, pq bool) int {
 		return 0
 	}
 	return a.received(nil, msg, "", false)
+}
+
+// fingerprint shows key's fingerprint when asked for with --fingerprint.
+// It's for people who want to compare keys on a call; by default it's
+// left out, to keep the output short.
+func (a *app) fingerprint(show bool, key string) {
+	if show {
+		fmt.Fprintf(a.errOut, "Fingerprint: %s  (compare it with the sender's on a call, if it matters)\n", Fingerprint(key))
+	}
 }
 
 func (a *app) saveText(data []byte, dest string) int {
@@ -356,6 +370,7 @@ func (a *app) send(args []string) int {
 	file := fs.String("file", "", "path of the file to send (implies -type=file)")
 	to := fs.String("to", "", "the receiver's public key (age1...) or a saved contact's name; prompted for when omitted")
 	save := fs.String("save", "", "save the receiver's key under this name, to send with -to NAME next time")
+	showFP := fs.Bool("fingerprint", false, "also show the key's fingerprint, to compare with the other person on a call")
 	tmplName := fs.String("template", "", "ask for the fields of a common secret: "+templateNames()+" (see cred-share templates)")
 	if code, ok := parseFlags(fs, args); !ok {
 		return code
@@ -431,10 +446,12 @@ func (a *app) send(args []string) int {
 			return a.fail("%q is already saved with a different key (fingerprint %s; this key is %s). If their key really changed, remove it first: cred-share contacts rm %s", *save, Fingerprint(c.Key), Fingerprint(key), *save)
 		}
 	}
-	if name != "" {
-		fmt.Fprintf(a.errOut, "Receiver key fingerprint: %s  (saved as %s)\n", Fingerprint(key), name)
-	} else {
-		fmt.Fprintf(a.errOut, "Receiver key fingerprint: %s  (confirm it with the receiver by phone or in person)\n", Fingerprint(key))
+	if *showFP {
+		if name != "" {
+			fmt.Fprintf(a.errOut, "Receiver key fingerprint: %s  (saved as %s)\n", Fingerprint(key), name)
+		} else {
+			fmt.Fprintf(a.errOut, "Receiver key fingerprint: %s  (it should match the one the receiver sees)\n", Fingerprint(key))
+		}
 	}
 
 	p := Payload{Type: *kind}
@@ -589,8 +606,8 @@ EXAMPLES:
     pbpaste | cred-share send -to age1...
     cred-share receive cs1.YWdlLWVuY3J5...  # receiver: decrypt
 
-Compare the key fingerprint both of you see over a second channel (a call,
-in person) before you trust the message. Keys live in ~/.cred-share.
+Keys live in ~/.cred-share. To check no one in the chat swapped the key,
+add --fingerprint to receive and send, and compare the two on a call.
 
 Once a week, a command run in a terminal also checks for a newer release.
 Set CRED_SHARE_NO_UPDATE_CHECK=1 to turn that off.

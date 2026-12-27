@@ -33,8 +33,13 @@ Feature: Share a secret over chat or email
     And the receiver opens the message
     Then the receiver sees the secret "hunter2"
 
-  Scenario: Both sides see the same fingerprint, to compare on a call
+  Scenario: No fingerprints get in the way
     When the sender sends the secret "hunter2"
+    Then neither side was shown a fingerprint
+
+  Scenario: With --fingerprint, both sides see the same one, to compare on a call
+    When the receiver asks for their public key with --fingerprint
+    And the sender sends the secret "hunter2" with --fingerprint
     Then the sender is shown the receiver's fingerprint
 
   Scenario: Someone else who reads the chat cannot open the message

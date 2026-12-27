@@ -16,8 +16,7 @@ Feature: Saved contacts
   Scenario: Next time, the sender sends by name and the key isn't shared again
     Given the sender saved the receiver's key as "thakku"
     When the sender sends the secret "second one" to "thakku"
-    Then the sender is shown the receiver's fingerprint
-    When the receiver opens the message
+    And the receiver opens the message
     Then the receiver sees the secret "second one"
 
   Scenario: A saved name can be typed when cred-share asks for the key
