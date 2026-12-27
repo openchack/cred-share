@@ -237,11 +237,15 @@ transcript and the provider's logs. cred-share can hand a secret to an agent,
 or take one from it, without the secret ever being in that output:
 
 ```sh
-cred-share receive --once                                  # a one-time key to give the sender
-cred-share receive -o db-password.txt cs1.…                # the secret goes to a file, not the output
-cred-share run --env DB_PASSWORD cs1.… -- ./migrate        # or straight into a command's environment
-openssl rand -base64 32 > token.txt                        # an agent makes a secret, unseen,
-cred-share send -to thakku -file token.txt                 # and sends it
+# A one-time key to give the sender
+cred-share receive --once
+# The secret goes to a file, not the output
+cred-share receive -o db-password.txt cs1.…
+# Or straight into a command's environment
+cred-share run --env DB_PASSWORD cs1.… -- ./migrate
+# Make a secret without seeing it, and send it
+openssl rand -base64 32 > token.txt
+cred-share send -to thakku -file token.txt
 ```
 
 With output to a pipe, as an agent reads it, `receive` won't print a text
