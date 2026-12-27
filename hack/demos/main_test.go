@@ -15,8 +15,8 @@ func fakeRecording() recording {
 	return recording{
 		key: key, fingerprint: fp,
 		msg1: "cs1." + strings.Repeat("A", 400), msg2: "cs1." + strings.Repeat("B", 400),
-		sendSaved:  []string{"Saved as alice. Next time: cred-share send -to alice"},
-		sendByName: "Receiver key fingerprint: " + fp + "  (saved as alice)",
+		sendSaved:  []string{"Saved as thakku. Next time: cred-share send -to thakku"},
+		sendByName: "Receiver key fingerprint: " + fp + "  (saved as thakku)",
 	}
 }
 
@@ -46,7 +46,7 @@ func TestEveryAnimatedClassHasARule(t *testing.T) {
 
 func TestDemoShowsTheSavedContactFlow(t *testing.T) {
 	svg := render(fakeRecording())
-	for _, want := range []string{"cred-share send -save alice", "cred-share send -to alice", "Next day", "(saved as alice)", "prefers-reduced-motion"} {
+	for _, want := range []string{"cred-share send -save thakku", "cred-share send -to thakku", "Next day", "(saved as thakku)", "prefers-reduced-motion"} {
 		if !strings.Contains(svg, want) {
 			t.Errorf("demo lacks %q", want)
 		}
@@ -68,8 +68,8 @@ func TestWrapWordsFitsTheTerminal(t *testing.T) {
 // in pieces at its punctuation (issue #15).
 func TestTypingChunks(t *testing.T) {
 	cases := map[string][]string{
-		"cred-share send -save alice":      {"cred", "-share", " send", " -save", " alice"},
-		"Hey Bob, could you send me":       {"Hey", " Bob,", " could", " you", " send", " me"},
+		"cred-share send -save thakku":     {"cred", "-share", " send", " -save", " thakku"},
+		"Hey Makku, could you send me":     {"Hey", " Makku,", " could", " you", " send", " me"},
 		"the staging DB password?":         {"the", " staging", " DB", " password?"},
 		"cred-share receive cs1.YWdlLWVu…": {"cred", "-share", " receive", " cs1", ".YWdlLWVu…"},
 	}
@@ -84,8 +84,8 @@ func TestTypingChunks(t *testing.T) {
 	}
 }
 
-// Each person types in their own message box, on their own screen: Alice
-// never types Bob's words, nor Bob Alice's (issue #15).
+// Each person types in their own message box, on their own screen: Thakku
+// never types Makku's words, nor Makku Thakku's (issue #15).
 func TestEachPersonTypesInTheirOwnBox(t *testing.T) {
 	svg := render(fakeRecording())
 	box := func(who string) string {
@@ -96,21 +96,21 @@ func TestEachPersonTypesInTheirOwnBox(t *testing.T) {
 		b := svg[i:]
 		return b[:strings.Index(b, "<!-- end composer -->")]
 	}
-	alice, bob := box("Alice"), box("Bob")
+	thakku, makku := box("Thakku"), box("Makku")
 	for _, w := range []string{">Hey<", "> password?<", ">Got<"} {
-		if !strings.Contains(alice, w) {
-			t.Errorf("Alice's box doesn't type %q", w)
+		if !strings.Contains(thakku, w) {
+			t.Errorf("Thakku's box doesn't type %q", w)
 		}
-		if strings.Contains(bob, w) {
-			t.Errorf("Bob's box types Alice's %q", w)
+		if strings.Contains(makku, w) {
+			t.Errorf("Makku's box types Thakku's %q", w)
 		}
 	}
 	for _, w := range []string{">Sure,<", "> ciphertext.<"} {
-		if !strings.Contains(bob, w) {
-			t.Errorf("Bob's box doesn't type %q", w)
+		if !strings.Contains(makku, w) {
+			t.Errorf("Makku's box doesn't type %q", w)
 		}
-		if strings.Contains(alice, w) {
-			t.Errorf("Alice's box types Bob's %q", w)
+		if strings.Contains(thakku, w) {
+			t.Errorf("Thakku's box types Makku's %q", w)
 		}
 	}
 }
@@ -147,8 +147,8 @@ func TestDemoPlaysThreeTimesSlower(t *testing.T) {
 // the top of the chat.
 func TestTheOtherScreenShowsTyping(t *testing.T) {
 	svg := render(fakeRecording())
-	for who, n := range map[string]int{"alice": 5, "bob": 3} {
-		// Alice types five messages, Bob three; each shows on the other's screen.
+	for who, n := range map[string]int{"thakku": 5, "makku": 3} {
+		// Thakku types five messages, Makku three; each shows on the other's screen.
 		got := strings.Count(svg, `class="typing-`+who+` `)
 		if got != n {
 			t.Errorf("%s typing shows %d times on the other screen, want %d", who, got, n)

@@ -214,18 +214,18 @@ func TestReceiveSaveFileFailureIsReported(t *testing.T) {
 
 func TestContactsRemoveKeepsTheOthers(t *testing.T) {
 	sender := t.TempDir()
-	for _, n := range []string{"alice", "bob"} {
+	for _, n := range []string{"thakku", "makku"} {
 		key := publicKey(t, t.TempDir())
 		if r := runCLI(t, sender, "x", "send", "-to", key, "-save", n); r.code != 0 {
 			t.Fatal(r.stderr)
 		}
 	}
-	if r := runCLI(t, sender, "", "contacts", "rm", "alice"); r.code != 0 {
+	if r := runCLI(t, sender, "", "contacts", "rm", "thakku"); r.code != 0 {
 		t.Fatal(r.stderr)
 	}
 	r := runCLI(t, sender, "", "contacts")
-	if strings.Contains(r.stdout, "alice") || !strings.HasPrefix(r.stdout, "bob ") {
-		t.Fatalf("contacts after rm alice: %q", r.stdout)
+	if strings.Contains(r.stdout, "thakku") || !strings.HasPrefix(r.stdout, "makku ") {
+		t.Fatalf("contacts after rm thakku: %q", r.stdout)
 	}
 }
 

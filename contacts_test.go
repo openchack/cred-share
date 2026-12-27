@@ -15,7 +15,7 @@ func TestContactsListsNothingWhenNoneSaved(t *testing.T) {
 
 func TestContactsRemoveUnknownAndBadUsage(t *testing.T) {
 	home := t.TempDir()
-	if r := runCLI(t, home, "", "contacts", "rm", "bob"); r.code == 0 || !strings.Contains(r.stderr, "no saved contact") {
+	if r := runCLI(t, home, "", "contacts", "rm", "makku"); r.code == 0 || !strings.Contains(r.stderr, "no saved contact") {
 		t.Fatalf("rm of an unknown name: code %d, stderr %q", r.code, r.stderr)
 	}
 	if r := runCLI(t, home, "", "contacts", "delete"); r.code == 0 || !strings.Contains(r.stderr, "usage") {
@@ -28,10 +28,10 @@ func TestDamagedContactsFileIsReported(t *testing.T) {
 	if err := os.MkdirAll(keyDir(home), 0o700); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(contactsPath(home), []byte("# comment\n\nalice\n"), 0o600); err != nil {
+	if err := os.WriteFile(contactsPath(home), []byte("# comment\n\nthakku\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	for _, args := range [][]string{{"contacts"}, {"send", "-to", "alice"}} {
+	for _, args := range [][]string{{"contacts"}, {"send", "-to", "thakku"}} {
 		if r := runCLI(t, home, "x", args...); r.code == 0 || !strings.Contains(r.stderr, "line 3") {
 			t.Errorf("%v: code %d, stderr %q: want the bad line reported", args, r.code, r.stderr)
 		}
@@ -42,7 +42,7 @@ func TestSavingTheSameKeyAgainKeepsOneEntry(t *testing.T) {
 	sender, receiver := t.TempDir(), t.TempDir()
 	key := publicKey(t, receiver)
 	for range 2 {
-		if r := runCLI(t, sender, "x", "send", "-to", key, "-save", "alice"); r.code != 0 {
+		if r := runCLI(t, sender, "x", "send", "-to", key, "-save", "thakku"); r.code != 0 {
 			t.Fatalf("send: %s", r.stderr)
 		}
 	}

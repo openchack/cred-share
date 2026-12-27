@@ -1,11 +1,11 @@
 // Command demos renders docs/demo.svg, an animated demo of two people
-// sharing secrets with cred-share: Alice (the receiver) and Bob (the
+// sharing secrets with cred-share: Thakku (the receiver) and Makku (the
 // sender), each at their own computer: a chat with the other person above
 // their terminal.
 //
 // The key, fingerprints and messages are real: demos builds cred-share,
 // runs the whole exchange with a separate home directory for each of
-// them, and checks that Alice gets both secrets back. The prompts the
+// them, and checks that Thakku gets both secrets back. The prompts the
 // terminals show are the ones cred-share prints on a terminal (cli.go).
 //
 // Messages are typed into the chat's message box and commands into the
@@ -82,8 +82,8 @@ func main() {
 type recording struct {
 	key, fingerprint string
 	msg1, msg2       string
-	sendSaved        []string // Bob's status lines, first send
-	sendByName       string   // Bob's fingerprint line, sending to a saved name
+	sendSaved        []string // Makku's status lines, first send
+	sendByName       string   // Makku's fingerprint line, sending to a saved name
 }
 
 var fpRE = regexp.MustCompile(`[0-9a-f]{4}(?:-[0-9a-f]{4}){3}`)
@@ -98,8 +98,8 @@ func record() recording {
 	if out, err := exec.Command("go", "build", "-o", bin, ".").CombinedOutput(); err != nil { // #nosec G204 -- fixed arguments
 		log.Fatalf("building cred-share: %v\n%s", err, out)
 	}
-	alice, bob := filepath.Join(tmp, "alice"), filepath.Join(tmp, "bob")
-	for _, d := range []string{alice, bob} {
+	thakku, makku := filepath.Join(tmp, "thakku"), filepath.Join(tmp, "makku")
+	for _, d := range []string{thakku, makku} {
 		if err := os.Mkdir(d, 0o700); err != nil {
 			log.Fatal(err)
 		}
@@ -119,27 +119,27 @@ func record() recording {
 
 	var r recording
 	var errOut string
-	r.key, errOut = run(alice, "", "receive")
+	r.key, errOut = run(thakku, "", "receive")
 	r.fingerprint = fpRE.FindString(errOut)
 
-	r.msg1, errOut = run(bob, secret1, "send", "-to", r.key, "-save", "alice")
+	r.msg1, errOut = run(makku, secret1, "send", "-to", r.key, "-save", "thakku")
 	for _, l := range strings.Split(strings.TrimSpace(errOut), "\n") {
 		if strings.HasPrefix(l, "Saved as") {
 			r.sendSaved = append(r.sendSaved, l)
 		}
 	}
-	if got, _ := run(alice, r.msg1, "receive"); got != secret1 {
-		log.Fatalf("Alice got %q, want %q", got, secret1)
+	if got, _ := run(thakku, r.msg1, "receive"); got != secret1 {
+		log.Fatalf("Thakku got %q, want %q", got, secret1)
 	}
 
-	r.msg2, errOut = run(bob, secret2, "send", "-to", "alice")
+	r.msg2, errOut = run(makku, secret2, "send", "-to", "thakku")
 	for _, l := range strings.Split(errOut, "\n") {
 		if strings.HasPrefix(l, "Receiver key fingerprint:") {
 			r.sendByName = l
 		}
 	}
-	if got, _ := run(alice, "", "receive", r.msg2); got != secret2 {
-		log.Fatalf("Alice got %q, want %q", got, secret2)
+	if got, _ := run(thakku, "", "receive", r.msg2); got != secret2 {
+		log.Fatalf("Thakku got %q, want %q", got, secret2)
 	}
 	if fpRE.FindString(r.sendByName) != r.fingerprint || len(r.sendSaved) != 1 {
 		log.Fatalf("unexpected output: %q, %q", r.sendByName, r.sendSaved)
@@ -439,7 +439,7 @@ func bubbleHeight(m chatMsg) float64 {
 // chat's messages, and when things happen.
 type demo struct {
 	t               *timeline
-	alice, bob      *pane
+	thakku, makku   *pane
 	msgs            []chatMsg
 	termsAt, phase2 float64
 	end             float64 // the last message posts
@@ -451,9 +451,9 @@ type demo struct {
 func script(r recording, total, phase2 float64) demo {
 	d := demo{t: &timeline{total: total}, phase2: phase2}
 	t := d.t
-	alice := &pane{x: 0, title: "Alice · receiver"}
-	bob := &pane{x: paneW + gap, title: "Bob · sender"}
-	d.alice, d.bob = alice, bob
+	thakku := &pane{x: 0, title: "Thakku · receiver"}
+	makku := &pane{x: paneW + gap, title: "Makku · sender"}
+	d.thakku, d.makku = thakku, makku
 	// say types a message into the message box from at; it posts when
 	// typed, and say returns then.
 	say := func(at float64, who, body string) float64 {
@@ -473,59 +473,59 @@ func script(r recording, total, phase2 float64) demo {
 	fpConfirmSend := wrapWords(fmt.Sprintf("Receiver key fingerprint: %s  (confirm it with the receiver by phone or in person)", r.fingerprint))
 	msg1, msg2 := short(r.msg1, cols-8), short(r.msg2, cols-8)
 
-	// Day one: Alice asks; Bob won't paste a password into the chat.
-	at := say(sec(0.5), "Alice", "Hey Bob, could you send me the staging DB password?")
-	at = say(at+sec(0.8), "Bob", "Sure, but not in plain chat. Run cred-share receive and send me your key.")
+	// Day one: Thakku asks; Makku won't paste a password into the chat.
+	at := say(sec(0.5), "Thakku", "Hey Makku, could you send me the staging DB password?")
+	at = say(at+sec(0.8), "Makku", "Sure, but not in plain chat. Run cred-share receive and send me your key.")
 	d.termsAt = at + sec(1.0)
 
-	at = alice.prompt(t, d.termsAt+sec(0.4), phase2, "cred-share receive")
-	alice.out(t, at+sec(0.3), phase2, muted, "Your public key (send it to the sender):")
-	alice.out(t, at+sec(0.3), phase2, plain, r.key)
-	alice.out(t, at+sec(0.3), phase2, muted, fpConfirmReceive...)
-	alice.row++ // the blank line before the paste prompt
-	alicePrompt := at + sec(0.3)
-	keyInChat := paste(at+sec(1.0), "Alice", r.key)
+	at = thakku.prompt(t, d.termsAt+sec(0.4), phase2, "cred-share receive")
+	thakku.out(t, at+sec(0.3), phase2, muted, "Your public key (send it to the sender):")
+	thakku.out(t, at+sec(0.3), phase2, plain, r.key)
+	thakku.out(t, at+sec(0.3), phase2, muted, fpConfirmReceive...)
+	thakku.row++ // the blank line before the paste prompt
+	thakkuPrompt := at + sec(0.3)
+	keyInChat := paste(at+sec(1.0), "Thakku", r.key)
 
-	at = bob.prompt(t, keyInChat+sec(0.8), phase2, "cred-share send -save alice")
+	at = makku.prompt(t, keyInChat+sec(0.8), phase2, "cred-share send -save thakku")
 	pasteKey := at + sec(0.9)
-	bob.pasted(t, at+sec(0.3), pasteKey, phase2, "Receiver's public key, or a saved name: ", r.key)
-	bob.out(t, pasteKey+sec(0.4), phase2, muted, fpConfirmSend...)
+	makku.pasted(t, at+sec(0.3), pasteKey, phase2, "Receiver's public key, or a saved name: ", r.key)
+	makku.out(t, pasteKey+sec(0.4), phase2, muted, fpConfirmSend...)
 	secretAt := pasteKey + sec(0.9)
-	bob.out(t, secretAt, phase2, muted, "Secret (input hidden): ")
+	makku.out(t, secretAt, phase2, muted, "Secret (input hidden): ")
 	savedAt := secretAt + sec(1.6)
-	bob.out(t, savedAt, phase2, good, r.sendSaved...)
-	bob.out(t, savedAt, phase2, muted, "Send this message to the receiver:")
-	bob.out(t, savedAt, phase2, plain, msg1)
-	msgInChat := paste(savedAt+sec(0.6), "Bob", msg1)
+	makku.out(t, savedAt, phase2, good, r.sendSaved...)
+	makku.out(t, savedAt, phase2, muted, "Send this message to the receiver:")
+	makku.out(t, savedAt, phase2, plain, msg1)
+	msgInChat := paste(savedAt+sec(0.6), "Makku", msg1)
 
 	pasteMsg := msgInChat + sec(1.2)
-	alice.pasted(t, alicePrompt, pasteMsg, phase2, "Paste the message from the sender, or press Enter to quit: ", msg1)
-	alice.out(t, pasteMsg+sec(0.5), phase2, muted, "Decrypted secret:")
-	alice.out(t, pasteMsg+sec(0.5), phase2, good, secret1)
-	at = say(pasteMsg+sec(1.2), "Alice", "Got it, thanks!")
+	thakku.pasted(t, thakkuPrompt, pasteMsg, phase2, "Paste the message from the sender, or press Enter to quit: ", msg1)
+	thakku.out(t, pasteMsg+sec(0.5), phase2, muted, "Decrypted secret:")
+	thakku.out(t, pasteMsg+sec(0.5), phase2, good, secret1)
+	at = say(pasteMsg+sec(1.2), "Thakku", "Got it, thanks!")
 
-	// Next day: Bob saved her key, so only the message crosses the chat.
+	// Next day: Makku saved her key, so only the message crosses the chat.
 	d.phase2 = at + sec(2.0)
 	phase2Now := d.phase2
 	d.msgs = append(d.msgs, chatMsg{at: phase2Now, typedAt: phase2Now, body: "Next day"})
-	alice.row, bob.row = 0, 0
-	at = say(phase2Now+sec(0.6), "Alice", "Morning! Could I get the deploy token too?")
-	at = say(at+sec(0.8), "Bob", "On it. I saved your key last time, no need to send it again.")
-	at = bob.prompt(t, at+sec(1.0), total, "cred-share send -to alice")
-	bob.out(t, at+sec(0.3), total, good, r.sendByName)
-	bob.out(t, at+sec(0.8), total, muted, "Secret (input hidden): ")
+	thakku.row, makku.row = 0, 0
+	at = say(phase2Now+sec(0.6), "Thakku", "Morning! Could I get the deploy token too?")
+	at = say(at+sec(0.8), "Makku", "On it. I saved your key last time, no need to send it again.")
+	at = makku.prompt(t, at+sec(1.0), total, "cred-share send -to thakku")
+	makku.out(t, at+sec(0.3), total, good, r.sendByName)
+	makku.out(t, at+sec(0.8), total, muted, "Secret (input hidden): ")
 	sent2 := at + sec(2.4)
-	bob.out(t, sent2, total, muted, "Send this message to the receiver:")
-	bob.out(t, sent2, total, plain, msg2)
-	msg2InChat := paste(sent2+sec(0.6), "Bob", msg2)
-	at = alice.prompt(t, msg2InChat+sec(1.0), total, "cred-share receive "+short(r.msg2, 24))
-	alice.out(t, at+sec(0.4), total, muted, "Decrypted secret:")
-	alice.out(t, at+sec(0.4), total, good, secret2)
+	makku.out(t, sent2, total, muted, "Send this message to the receiver:")
+	makku.out(t, sent2, total, plain, msg2)
+	msg2InChat := paste(sent2+sec(0.6), "Makku", msg2)
+	at = thakku.prompt(t, msg2InChat+sec(1.0), total, "cred-share receive "+short(r.msg2, 24))
+	thakku.out(t, at+sec(0.4), total, muted, "Decrypted secret:")
+	thakku.out(t, at+sec(0.4), total, good, secret2)
 
 	// The ending.
-	at = say(at+sec(1.4), "Alice", "That was quick! No key this time?")
-	at = say(at+sec(0.8), "Bob", "Saved as alice. And the chat only ever saw ciphertext.")
-	d.end = say(at+sec(0.8), "Alice", "Nice. I'll rotate it after the deploy.")
+	at = say(at+sec(1.4), "Thakku", "That was quick! No key this time?")
+	at = say(at+sec(0.8), "Makku", "Saved as thakku. And the chat only ever saw ciphertext.")
+	d.end = say(at+sec(0.8), "Thakku", "Nice. I'll rotate it after the deploy.")
 	return d
 }
 
@@ -535,17 +535,17 @@ func render(r recording) string {
 	dry := script(r, 1, 1)
 	total := dry.end + sec(4.0)
 	d := script(r, total, dry.phase2)
-	t, alice, bob, msgs, termsAt := d.t, d.alice, d.bob, d.msgs, d.termsAt
+	t, thakku, makku, msgs, termsAt := d.t, d.thakku, d.makku, d.msgs, d.termsAt
 
 	// Layout: each person's chat on top, their terminal below it.
 	chatH := chatHeadH + msgsH + composerH
 	termTop := chatH + termTopGap
-	rows := max(alice.rows, bob.rows)
+	rows := max(thakku.rows, makku.rows)
 	termH := barH + padTop + float64(rows)*lineH + 10
 	height := termTop + termH
 
 	var chats, chatCSS strings.Builder
-	for i, v := range []struct{ me, other string }{{"Alice", "Bob"}, {"Bob", "Alice"}} {
+	for i, v := range []struct{ me, other string }{{"Thakku", "Makku"}, {"Makku", "Thakku"}} {
 		chats.WriteString(chatView(t, &chatCSS, msgs, v.me, v.other, float64(i)*(paneW+gap), chatH, total))
 	}
 
@@ -553,13 +553,13 @@ func render(r recording) string {
 	termCls := t.window(termsAt, total)
 	var b strings.Builder
 	fmt.Fprintf(&b, `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 %.0f %.0f" width="%.0f" height="%.0f" role="img" aria-labelledby="t">`+"\n", width, height, width, height)
-	b.WriteString(`<title id="t">Alice and Bob, each at their own computer with a chat to the other above a terminal. Alice asks Bob for the staging DB password; Bob asks her to run cred-share receive. Alice posts her public key, Bob runs cred-share send -save alice and posts the encrypted message, and Alice decrypts it in her terminal. The next day Alice asks for the deploy token: Bob runs cred-share send -to alice, since her key was saved, and only the encrypted message crosses the chat.</title>` + "\n")
+	b.WriteString(`<title id="t">Thakku and Makku, each at their own computer with a chat to the other above a terminal. Thakku asks Makku for the staging DB password; Makku asks her to run cred-share receive. Thakku posts her public key, Makku runs cred-share send -save thakku and posts the encrypted message, and Thakku decrypts it in her terminal. The next day Thakku asks for the deploy token: Makku runs cred-share send -to thakku, since her key was saved, and only the encrypted message crosses the chat.</title>` + "\n")
 	fmt.Fprintf(&b, "<style>\ntext{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,'DejaVu Sans Mono',monospace;font-size:%.0fpx;white-space:pre}\n.ui{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif}\n.tdot{animation:tdot 1.2s ease-in-out infinite}.tdot1{animation-delay:.2s}.tdot2{animation-delay:.4s}@keyframes tdot{0%%,60%%,100%%{opacity:.3}30%%{opacity:1}}\n%s%s@media (prefers-reduced-motion:reduce){*{animation:none!important}}\n</style>\n", fontPx, t.css.String(), chatCSS.String())
 
 	b.WriteString(chats.String())
 
 	fmt.Fprintf(&b, `<g class="%s" transform="translate(0 %.1f)">`+"\n", termCls, termTop)
-	for i, p := range []*pane{alice, bob} {
+	for i, p := range []*pane{thakku, makku} {
 		// Clipped to the window, so a typing cover that has slid past a
 		// long command doesn't show beside it.
 		fmt.Fprintf(&b, `<clipPath id="pane%d"><rect x="%.1f" width="%.1f" height="%.1f" rx="10"/></clipPath>`+"\n", i, p.x, paneW, termH)
