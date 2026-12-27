@@ -2,11 +2,11 @@
 
 [![CI](https://github.com/openchack/cred-share/actions/workflows/ci.yml/badge.svg)](https://github.com/openchack/cred-share/actions/workflows/ci.yml)
 [![Release](https://github.com/openchack/cred-share/actions/workflows/release.yml/badge.svg)](https://github.com/openchack/cred-share/actions/workflows/release.yml)
-[![Coverage](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/openchack/cred-share/badges/coverage.json)](https://github.com/openchack/cred-share/actions/workflows/ci.yml)
-[![OpenSSF Scorecard](https://api.securityscorecards.dev/projects/github.com/openchack/cred-share/badge)](https://scorecard.dev/viewer/?uri=github.com/openchack/cred-share)
+[![Coverage](https://raw.githubusercontent.com/openchack/cred-share/badges/coverage.svg)](https://github.com/openchack/cred-share/actions/workflows/ci.yml)
+[![OpenSSF Scorecard](https://raw.githubusercontent.com/openchack/cred-share/badges/scorecard.svg)](https://scorecard.dev/viewer/?uri=github.com/openchack/cred-share)
 [![Go Reference](https://pkg.go.dev/badge/github.com/openchack/cred-share/v2.svg)](https://pkg.go.dev/github.com/openchack/cred-share/v2)
 [![golangci-lint](https://img.shields.io/badge/golangci--lint-enabled-brightgreen.svg)](https://github.com/openchack/cred-share/actions/workflows/ci.yml)
-[![Latest release](https://img.shields.io/github/v/release/openchack/cred-share?sort=semver)](https://github.com/openchack/cred-share/releases)
+[![Latest release](https://raw.githubusercontent.com/openchack/cred-share/badges/release.svg)](https://github.com/openchack/cred-share/releases)
 [![License: Apache-2.0](https://img.shields.io/badge/license-Apache--2.0-blue.svg)](LICENSE)
 
 **A safer way to share a secret over chat or email.** It's not a secrets
