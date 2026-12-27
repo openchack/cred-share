@@ -1,6 +1,7 @@
 // Command demos renders docs/demo.svg, an animated demo of two people
 // sharing secrets with cred-share: Alice (the receiver) and Bob (the
-// sender), each in their own terminal, with the chat between them.
+// sender), each at their own computer: a chat with the other person above
+// their terminal.
 //
 // The key, fingerprints and messages are real: demos builds cred-share,
 // runs the whole exchange with a separate home directory for each of
@@ -377,19 +378,62 @@ type chatMsg struct {
 }
 
 // Chat layout.
+// Chat layout: each person's screen has a chat with the other person
+// above their terminal, as wide as it.
 const (
-	chatSlots   = 6    // messages in view; older ones scroll off the top
-	bubbleH     = 30.0 // one message
-	slotH       = 40.0
-	chatHeadH   = 40.0
+	msgsH       = 250.0 // the messages in view; older ones scroll off the top
+	bubbleH     = 30.0  // a one-line message
+	bubbleLineH = 18.0  // each line after the first
+	bubbleGap   = 10.0
+	bubbleMaxW  = 420.0
+	chatHeadH   = 44.0
 	chatPad     = 16.0
-	avatarR     = 13.0
-	sansCharW   = 7.0 // a rough advance for the chat's sans-serif text
+	avatarR     = 11.0
+	sansCharW   = 7.3 // a rough, generous advance for the chat's sans-serif text
 	scrollSecs  = 0.3 * tempo
-	termTopGap  = 20.0
+	termTopGap  = 16.0
 	appearAfter = 0.2 * tempo
-	composerH   = 48.0 // the message box under the messages
+	boxLines    = 2 // the message box grows to two lines, as chat apps do
+	composerH   = 16 + 30 + (boxLines-1)*bubbleLineH + 12
 )
+
+// bubbleLines wraps a message to fit a bubble: by words for text, by
+// characters for a key or message.
+func bubbleLines(m chatMsg) []string {
+	inner := bubbleMaxW - 28.0 // a variable, so the widths below round down
+	if m.mono {
+		n := int(inner / charW)
+		var out []string
+		for b := m.body; b != ""; {
+			k := min(n, len(b))
+			out = append(out, b[:k])
+			b = b[k:]
+		}
+		return out
+	}
+	return wrapAt(m.body, int(inner/sansCharW))
+}
+
+// wrapAt breaks s at spaces into lines of at most n characters.
+func wrapAt(s string, n int) []string {
+	var out []string
+	for len(s) > n {
+		cut := strings.LastIndex(s[:n+1], " ")
+		if cut <= 0 {
+			cut = n
+		}
+		out = append(out, s[:cut])
+		s = strings.TrimLeft(s[cut:], " ")
+	}
+	return append(out, s)
+}
+
+func bubbleHeight(m chatMsg) float64 {
+	if m.who == "" {
+		return 22
+	}
+	return bubbleH + float64(len(bubbleLines(m))-1)*bubbleLineH
+}
 
 // demo is the scripted exchange, timed: what each terminal shows, the
 // chat's messages, and when things happen.
@@ -493,125 +537,26 @@ func render(r recording) string {
 	d := script(r, total, dry.phase2)
 	t, alice, bob, msgs, termsAt := d.t, d.alice, d.bob, d.msgs, d.termsAt
 
-	// Layout: the chat on top, the terminals below it.
-	chatH := chatHeadH + chatSlots*slotH + chatPad/2 + composerH
+	// Layout: each person's chat on top, their terminal below it.
+	chatH := chatHeadH + msgsH + composerH
 	termTop := chatH + termTopGap
 	rows := max(alice.rows, bob.rows)
 	termH := barH + padTop + float64(rows)*lineH + 10
 	height := termTop + termH
 
-	// Each message enters at the bottom slot and moves up a slot whenever a
-	// newer one arrives; past the top it's clipped away.
-	var chat, chatCSS strings.Builder
-	bottomY := chatHeadH + float64(chatSlots-1)*slotH + 4
-	for i, m := range msgs {
-		cls := fmt.Sprintf("m%d", i)
-		fmt.Fprintf(&chatCSS, ".%s{animation:%s %.2fs linear infinite;", cls, cls, total)
-		// Without animation, the last messages sit where they end up.
-		final := len(msgs) - 1 - i
-		if final < chatSlots {
-			fmt.Fprintf(&chatCSS, "transform:translateY(%.0fpx)}", -float64(final)*slotH)
-		} else {
-			chatCSS.WriteString("opacity:0}")
-		}
-		fmt.Fprintf(&chatCSS, "@keyframes %s{0%%,%.3f%%{opacity:0;transform:translateY(8px)}%.3f%%{opacity:1;transform:translateY(0)}", cls, max(pct(m.at, total)-0.001, 0), pct(m.at+appearAfter, total))
-		slot := 0
-		for _, later := range msgs[i+1:] {
-			fmt.Fprintf(&chatCSS, "%.3f%%{transform:translateY(%.0fpx)}", pct(later.at, total), -float64(slot)*slotH)
-			slot++
-			fmt.Fprintf(&chatCSS, "%.3f%%{transform:translateY(%.0fpx)}", pct(later.at+scrollSecs, total), -float64(slot)*slotH)
-		}
-		fmt.Fprintf(&chatCSS, "96%%{opacity:1;transform:translateY(%.0fpx)}100%%{opacity:0;transform:translateY(%.0fpx)}}\n", -float64(slot)*slotH, -float64(slot)*slotH)
-
-		fmt.Fprintf(&chat, `<g class="%s">`, cls)
-		y := bottomY
-		switch m.who {
-		case "":
-			fmt.Fprintf(&chat, `<line x1="%.0f" y1="%.1f" x2="%.0f" y2="%.1f" stroke="%s"/>`, chatPad, y+bubbleH/2, width-chatPad, y+bubbleH/2, line)
-			w := float64(len(m.body))*sansCharW + 24
-			fmt.Fprintf(&chat, `<rect x="%.1f" y="%.1f" width="%.1f" height="22" rx="11" fill="%s" stroke="%s"/>`, width/2-w/2, y+bubbleH/2-11, w, ink, line)
-			fmt.Fprintf(&chat, `<text class="ui" x="%.1f" y="%.1f" fill="%s" font-size="12" font-weight="700" text-anchor="middle">%s</text>`, width/2, y+bubbleH/2+4, haze, html.EscapeString(m.body))
-		default:
-			left := m.who == "Alice"
-			bw := float64(len(m.body))*sansCharW + 28
-			if m.mono {
-				bw = float64(len(m.body))*charW + 28
-			}
-			ax, bx := chatPad+avatarR, chatPad+2*avatarR+10
-			if !left {
-				ax = width - chatPad - avatarR
-				bx = ax - avatarR - 10 - bw
-			}
-			fmt.Fprintf(&chat, `<circle cx="%.1f" cy="%.1f" r="%.0f" fill="%s"/><text class="ui" x="%.1f" y="%.1f" fill="%s" font-size="13" font-weight="700" text-anchor="middle">%s</text>`,
-				ax, y+bubbleH/2, avatarR, slate, ax, y+bubbleH/2+4.5, mist, m.who[:1])
-			fill := ink
-			if !left {
-				fill = line
-			}
-			fmt.Fprintf(&chat, `<rect x="%.1f" y="%.1f" width="%.1f" height="%.0f" rx="15" fill="%s"/>`, bx, y, bw, bubbleH, fill)
-			if m.mono {
-				chat.WriteString(text(bx+14, y+20, m.body, mist, "", false))
-			} else {
-				fmt.Fprintf(&chat, `<text class="ui" x="%.1f" y="%.1f" fill="%s" font-size="14">%s</text>`, bx+14, y+20, mist, html.EscapeString(m.body))
-			}
-		}
-		chat.WriteString("</g>\n")
+	var chats, chatCSS strings.Builder
+	for i, v := range []struct{ me, other string }{{"Alice", "Bob"}, {"Bob", "Alice"}} {
+		chats.WriteString(chatView(t, &chatCSS, msgs, v.me, v.other, float64(i)*(paneW+gap), chatH, total))
 	}
-
-	// The message box: each message is typed (or pasted) into it, by
-	// whoever sends it, and clears when it posts.
-	var box strings.Builder
-	boxY := chatH - composerH - 2
-	fmt.Fprintf(&box, `<g class="composer"><rect x="%.1f" y="%.1f" width="%.1f" height="34" rx="17" fill="%s" stroke="%s"/>`+"\n", chatPad, boxY, width-2*chatPad, ink, line)
-	var typingWindows [][2]float64
-	for _, m := range msgs {
-		if m.who != "" {
-			typingWindows = append(typingWindows, [2]float64{m.typedAt, m.at})
-		}
-	}
-	// The placeholder shows whenever nobody is typing.
-	prev := 0.0
-	for _, w := range append(typingWindows, [2]float64{total, total}) {
-		if w[0] > prev {
-			fmt.Fprintf(&box, `<text class="ui %s" x="%.1f" y="%.1f" fill="%s" font-size="14">Message #team-platform</text>`+"\n", t.window(prev, min(w[0], total)), chatPad+18, boxY+22, haze)
-		}
-		prev = w[1]
-	}
-	for _, m := range msgs {
-		if m.who == "" {
-			continue
-		}
-		fmt.Fprintf(&box, `<g class="%s"><circle cx="%.1f" cy="%.1f" r="11" fill="%s"/><text class="ui" x="%.1f" y="%.1f" fill="%s" font-size="12" font-weight="700" text-anchor="middle">%s</text></g>`,
-			t.window(m.typedAt, m.at), chatPad+18, boxY+17, slate, chatPad+18, boxY+21.5, mist, m.who[:1])
-		x := chatPad + 38
-		if m.mono {
-			box.WriteString(text(x, boxY+22, m.body, mist, t.window(m.typedAt, m.at), false))
-			continue
-		}
-		at, _ := typingSchedule(m.body)
-		fmt.Fprintf(&box, `<text class="ui" x="%.1f" y="%.1f" fill="%s" font-size="14">`, x, boxY+22, mist)
-		for i, c := range typingChunks(m.body) {
-			fmt.Fprintf(&box, `<tspan class="%s">%s</tspan>`, t.shown(m.typedAt+at[i], m.at), html.EscapeString(c))
-		}
-		box.WriteString("</text>\n")
-	}
-	box.WriteString("</g>\n")
 
 	// Terminals appear once the conversation turns to cred-share.
 	termCls := t.window(termsAt, total)
 	var b strings.Builder
 	fmt.Fprintf(&b, `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 %.0f %.0f" width="%.0f" height="%.0f" role="img" aria-labelledby="t">`+"\n", width, height, width, height)
-	b.WriteString(`<title id="t">A chat: Alice asks Bob for the staging DB password; Bob asks her to run cred-share receive. Alice posts her public key, Bob runs cred-share send -save alice and posts the encrypted message, and Alice decrypts it in her terminal. The next day Alice asks for the deploy token: Bob runs cred-share send -to alice, since her key was saved, and only the encrypted message crosses the chat.</title>` + "\n")
-	fmt.Fprintf(&b, "<defs><clipPath id=\"chatclip\"><rect x=\"0\" y=\"%.0f\" width=\"%.0f\" height=\"%.0f\"/></clipPath></defs>\n", chatHeadH-4, width, chatH-chatHeadH)
+	b.WriteString(`<title id="t">Alice and Bob, each at their own computer with a chat to the other above a terminal. Alice asks Bob for the staging DB password; Bob asks her to run cred-share receive. Alice posts her public key, Bob runs cred-share send -save alice and posts the encrypted message, and Alice decrypts it in her terminal. The next day Alice asks for the deploy token: Bob runs cred-share send -to alice, since her key was saved, and only the encrypted message crosses the chat.</title>` + "\n")
 	fmt.Fprintf(&b, "<style>\ntext{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,'DejaVu Sans Mono',monospace;font-size:%.0fpx;white-space:pre}\n.ui{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif}\n%s%s@media (prefers-reduced-motion:reduce){*{animation:none!important}}\n</style>\n", fontPx, t.css.String(), chatCSS.String())
 
-	// The chat window.
-	fmt.Fprintf(&b, `<rect x="0.75" y="0.75" width="%.1f" height="%.1f" rx="12" fill="%s" stroke="%s" stroke-width="1.5"/>`+"\n", width-1.5, chatH-1.5, night, slate)
-	fmt.Fprintf(&b, `<path d="M0.75 12.75a12 12 0 0 1 12-12h%.1fa12 12 0 0 1 12 12v%.1fH0.75z" fill="%s"/>`+"\n", width-25.5, chatHeadH-13.5, ink)
-	fmt.Fprintf(&b, `<text class="ui" x="%.1f" y="25" fill="%s" font-size="14" font-weight="700"># team-platform</text>`+"\n", chatPad, mist)
-	fmt.Fprintf(&b, `<text class="ui" x="%.1f" y="25" fill="%s" font-size="12" text-anchor="end">Alice, Bob</text>`+"\n", width-chatPad, haze)
-	b.WriteString(`<g clip-path="url(#chatclip)">` + "\n" + chat.String() + "</g>\n")
-	b.WriteString(box.String())
+	b.WriteString(chats.String())
 
 	fmt.Fprintf(&b, `<g class="%s" transform="translate(0 %.1f)">`+"\n", termCls, termTop)
 	for i, p := range []*pane{alice, bob} {
@@ -628,5 +573,121 @@ func render(r recording) string {
 		fmt.Fprintf(&b, `<rect x="%.2f" y="0.75" width="%.1f" height="%.1f" rx="9.25" fill="none" stroke="%s" stroke-width="1.5"/>`+"\n", p.x+0.75, paneW-1.5, termH-1.5, slate)
 	}
 	b.WriteString("</g>\n</svg>\n")
+	return b.String()
+}
+
+// chatView draws one person's chat with the other, at x: the other's name
+// on top, the messages (their own on the right), and their own message
+// box, where only they type. Each message enters at the bottom and moves
+// up as newer ones arrive; past the top it's clipped away.
+func chatView(t *timeline, css *strings.Builder, msgs []chatMsg, me, other string, x, chatH, total float64) string {
+	var b strings.Builder
+	w := paneW
+	id := strings.ToLower(me)
+	fmt.Fprintf(&b, `<clipPath id="msgs-%s"><rect x="%.1f" y="%.1f" width="%.1f" height="%.1f"/></clipPath>`+"\n", id, x, chatHeadH, w, msgsH)
+	fmt.Fprintf(&b, `<rect x="%.2f" y="0.75" width="%.1f" height="%.1f" rx="12" fill="%s" stroke="%s" stroke-width="1.5"/>`+"\n", x+0.75, w-1.5, chatH-1.5, night, slate)
+	fmt.Fprintf(&b, `<path d="M%.2f 12.75a12 12 0 0 1 12-12h%.1fa12 12 0 0 1 12 12v%.1fH%.2fz" fill="%s"/>`+"\n", x+0.75, w-25.5, chatHeadH-13.5, x+0.75, ink)
+	fmt.Fprintf(&b, `<circle cx="%.1f" cy="%.1f" r="%.0f" fill="%s"/><text class="ui" x="%.1f" y="%.1f" fill="%s" font-size="12" font-weight="700" text-anchor="middle">%s</text>`+"\n",
+		x+chatPad+avatarR, chatHeadH/2, avatarR, slate, x+chatPad+avatarR, chatHeadH/2+4.5, mist, other[:1])
+	fmt.Fprintf(&b, `<text class="ui" x="%.1f" y="%.1f" fill="%s" font-size="14" font-weight="700">%s</text>`+"\n", x+chatPad+2*avatarR+10, chatHeadH/2+5, mist, other)
+	fmt.Fprintf(&b, `<text class="ui" x="%.1f" y="%.1f" fill="%s" font-size="12" text-anchor="end">%s's computer</text>`+"\n", x+w-chatPad, chatHeadH/2+4, haze, me)
+
+	bottom := chatHeadH + msgsH - 8 // where the newest message's bottom sits
+	fmt.Fprintf(&b, `<g clip-path="url(#msgs-%s)">`+"\n", id)
+	for i, m := range msgs {
+		cls := fmt.Sprintf("m%s%d", id, i)
+		h := bubbleHeight(m)
+		// How far up it has moved: the newer messages below it.
+		up := 0.0
+		for _, later := range msgs[i+1:] {
+			up += bubbleHeight(later) + bubbleGap
+		}
+		// Without animation, every message sits where it ends up.
+		fmt.Fprintf(css, ".%s{animation:%s %.2fs linear infinite;transform:translateY(%.0fpx)}", cls, cls, total, -up)
+		fmt.Fprintf(css, "@keyframes %s{0%%,%.3f%%{opacity:0;transform:translateY(8px)}%.3f%%{opacity:1;transform:translateY(0)}", cls, max(pct(m.at, total)-0.001, 0), pct(m.at+appearAfter, total))
+		moved := 0.0
+		for _, later := range msgs[i+1:] {
+			fmt.Fprintf(css, "%.3f%%{transform:translateY(%.0fpx)}", pct(later.at, total), -moved)
+			moved += bubbleHeight(later) + bubbleGap
+			fmt.Fprintf(css, "%.3f%%{transform:translateY(%.0fpx)}", pct(later.at+scrollSecs, total), -moved)
+		}
+		fmt.Fprintf(css, "96%%{opacity:1;transform:translateY(%.0fpx)}100%%{opacity:0;transform:translateY(%.0fpx)}}\n", -moved, -moved)
+
+		y := bottom - h
+		fmt.Fprintf(&b, `<g class="%s">`, cls)
+		if m.who == "" {
+			fmt.Fprintf(&b, `<line x1="%.1f" y1="%.1f" x2="%.1f" y2="%.1f" stroke="%s"/>`, x+chatPad, y+11, x+w-chatPad, y+11, line)
+			bw := float64(len(m.body))*sansCharW + 24
+			fmt.Fprintf(&b, `<rect x="%.1f" y="%.1f" width="%.1f" height="22" rx="11" fill="%s" stroke="%s"/>`, x+w/2-bw/2, y, bw, ink, line)
+			fmt.Fprintf(&b, `<text class="ui" x="%.1f" y="%.1f" fill="%s" font-size="12" font-weight="700" text-anchor="middle">%s</text>`, x+w/2, y+15, haze, html.EscapeString(m.body))
+			b.WriteString("</g>\n")
+			continue
+		}
+		lines := bubbleLines(m)
+		longest := 0
+		for _, l := range lines {
+			longest = max(longest, len(l))
+		}
+		adv := sansCharW
+		if m.mono {
+			adv = charW
+		}
+		bw := float64(longest)*adv + 28
+		bx, fill := x+chatPad, ink
+		if m.who == me {
+			bx, fill = x+w-chatPad-bw, line
+		}
+		fmt.Fprintf(&b, `<rect x="%.1f" y="%.1f" width="%.1f" height="%.0f" rx="15" fill="%s"/>`, bx, y, bw, h, fill)
+		for j, l := range lines {
+			ly := y + 20 + float64(j)*bubbleLineH
+			if m.mono {
+				b.WriteString(text(bx+14, ly, l, mist, "", false))
+			} else {
+				fmt.Fprintf(&b, `<text class="ui" x="%.1f" y="%.1f" fill="%s" font-size="14">%s</text>`, bx+14, ly, mist, html.EscapeString(l))
+			}
+		}
+		b.WriteString("</g>\n")
+	}
+	b.WriteString("</g>\n")
+
+	// The message box: only my own messages are typed (or pasted) here.
+	boxY := chatHeadH + msgsH + 8
+	boxH := composerH - 16 - 4
+	fmt.Fprintf(&b, `<g class="composer" data-who="%s"><rect x="%.1f" y="%.1f" width="%.1f" height="%.1f" rx="15" fill="%s" stroke="%s"/>`+"\n", me, x+chatPad, boxY, w-2*chatPad, boxH, ink, line)
+	var mine []chatMsg
+	for _, m := range msgs {
+		if m.who == me {
+			mine = append(mine, m)
+		}
+	}
+	// The placeholder shows whenever I'm not typing.
+	prev := 0.0
+	for _, m := range append(mine, chatMsg{typedAt: total, at: total}) {
+		if m.typedAt > prev {
+			fmt.Fprintf(&b, `<text class="ui %s" x="%.1f" y="%.1f" fill="%s" font-size="14">Message %s</text>`+"\n", t.window(prev, min(m.typedAt, total)), x+chatPad+14, boxY+20, haze, other)
+		}
+		prev = m.at
+	}
+	maxChars := int((w - 2*chatPad - 28) / sansCharW)
+	for _, m := range mine {
+		if m.mono {
+			b.WriteString(text(x+chatPad+14, boxY+20, short(m.body, int((w-2*chatPad-28)/charW)), mist, t.window(m.typedAt, m.at), false))
+			continue
+		}
+		at, _ := typingSchedule(m.body)
+		line, n := 0, 0
+		fmt.Fprintf(&b, `<text class="ui" x="%.1f" y="%.1f" fill="%s" font-size="14">`, x+chatPad+14, boxY+20, mist)
+		for i, c := range typingChunks(m.body) {
+			if n+len(c) > maxChars && line < boxLines-1 {
+				line, n = line+1, 0
+				c = strings.TrimPrefix(c, " ")
+				fmt.Fprintf(&b, "</text><text class=\"ui\" x=\"%.1f\" y=\"%.1f\" fill=\"%s\" font-size=\"14\">", x+chatPad+14, boxY+20+float64(line)*bubbleLineH, mist)
+			}
+			n += len(c)
+			fmt.Fprintf(&b, `<tspan class="%s">%s</tspan>`, t.shown(m.typedAt+at[i], m.at), html.EscapeString(c))
+		}
+		b.WriteString("</text>\n")
+	}
+	b.WriteString("</g><!-- end composer -->\n")
 	return b.String()
 }

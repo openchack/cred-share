@@ -84,16 +84,46 @@ func TestTypingChunks(t *testing.T) {
 	}
 }
 
-// Chat messages are typed into the message box, a chunk at a time, before
-// they post (issue #15).
-func TestChatMessagesAreTypedInTheMessageBox(t *testing.T) {
+// Each person types in their own message box, on their own screen: Alice
+// never types Bob's words, nor Bob Alice's (issue #15).
+func TestEachPersonTypesInTheirOwnBox(t *testing.T) {
 	svg := render(fakeRecording())
-	box := svg[strings.Index(svg, `class="composer"`):]
-	box = box[:strings.Index(box, `transform="translate(0 `)] // the terminals, after it
-	for _, word := range []string{">Hey<", "> Bob,<", "> password?<", "> ciphertext.<"} {
-		if !strings.Contains(box, word) {
-			t.Errorf("message box doesn't type %q", word)
+	box := func(who string) string {
+		i := strings.Index(svg, `class="composer" data-who="`+who+`"`)
+		if i < 0 {
+			t.Fatalf("no message box for %s", who)
 		}
+		b := svg[i:]
+		return b[:strings.Index(b, "<!-- end composer -->")]
+	}
+	alice, bob := box("Alice"), box("Bob")
+	for _, w := range []string{">Hey<", "> password?<", ">Got<"} {
+		if !strings.Contains(alice, w) {
+			t.Errorf("Alice's box doesn't type %q", w)
+		}
+		if strings.Contains(bob, w) {
+			t.Errorf("Bob's box types Alice's %q", w)
+		}
+	}
+	for _, w := range []string{">Sure,<", "> ciphertext.<"} {
+		if !strings.Contains(bob, w) {
+			t.Errorf("Bob's box doesn't type %q", w)
+		}
+		if strings.Contains(alice, w) {
+			t.Errorf("Alice's box types Bob's %q", w)
+		}
+	}
+}
+
+// A message sent shows in both chats, and the chat is between two people,
+// not a channel.
+func TestBothChatsShowEveryMessage(t *testing.T) {
+	svg := render(fakeRecording())
+	if n := strings.Count(svg, ">Got it, thanks!<"); n != 2 {
+		t.Errorf("Got it, thanks! shows %d times, want once in each chat", n)
+	}
+	if strings.Contains(svg, "team-platform") || strings.Contains(svg, "># ") {
+		t.Error("the chat is shown as a channel")
 	}
 }
 
