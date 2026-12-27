@@ -559,4 +559,5 @@ func InitializeScenario(sc *godog.ScenarioContext) {
 
 	initUpdateSteps(sc, w)
 	initTemplateSteps(sc, w)
+	initRunSteps(sc, w)
 }
