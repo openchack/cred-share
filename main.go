@@ -35,6 +35,13 @@ func runMain(args []string, stdin *os.File, stdout, stderr io.Writer) int {
 			fmt.Fprintln(stderr)
 			return b, err
 		},
+		upd: newUpdater(isTerminal(stderr), os.Getenv),
 	}
 	return a.run(args)
+}
+
+// isTerminal reports whether w is a terminal: update notices only go to one.
+func isTerminal(w io.Writer) bool {
+	f, ok := w.(*os.File)
+	return ok && term.IsTerminal(int(f.Fd())) // #nosec G115 -- a file descriptor fits in an int
 }

@@ -40,6 +40,9 @@ type world struct {
 	before              map[string]bool // files under root before the receiver opened a message
 
 	last stepResult
+
+	inst installed // cred-share as installed, for the update scenarios
+	rel  *releases
 }
 
 var fingerprintRE = regexp.MustCompile(`Fingerprint: ([0-9a-f]{4}(?:-[0-9a-f]{4}){3})`)
@@ -465,11 +468,15 @@ func (w *world) failsWith(s string) error {
 func InitializeScenario(sc *godog.ScenarioContext) {
 	w := &world{}
 	sc.Before(func(ctx context.Context, _ *godog.Scenario) (context.Context, error) {
+		*w = world{}
 		root, err := os.MkdirTemp("", "cred-share-bdd-")
 		w.root = root
 		return ctx, err
 	})
 	sc.After(func(ctx context.Context, _ *godog.Scenario, err error) (context.Context, error) {
+		if w.rel != nil {
+			w.rel.srv.Close()
+		}
 		_ = os.RemoveAll(w.root)
 		return ctx, err
 	})
@@ -530,4 +537,6 @@ func InitializeScenario(sc *godog.ScenarioContext) {
 	sc.Step(`^the (receiver|sender)'s output can't be written$`, w.outputBroken)
 	sc.Step(`^the (receiver|sender) runs "([^"]*)"$`, w.runs)
 	sc.Step(`^it fails with "([^"]*)"$`, w.failsWith)
+
+	initUpdateSteps(sc, w)
 }

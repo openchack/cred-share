@@ -11,6 +11,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"time"
 
 	"filippo.io/age"
 )
@@ -27,6 +28,8 @@ type app struct {
 	tty bool
 	// readHidden reads one line from the terminal without echoing it.
 	readHidden func() ([]byte, error)
+	// upd finds and installs new versions; nil means it never looks.
+	upd *updater
 
 	br *bufio.Reader
 }
@@ -73,7 +76,29 @@ func (a *app) fail(format string, args ...any) int {
 	return 1
 }
 
+// run runs the command in args. Once a week, while it runs, it also looks
+// for a newer release, and says so after: never holding the command up
+// for more than a moment, nor failing it.
 func (a *app) run(args []string) int {
+	var notice chan string
+	if len(args) > 0 && args[0] != "update" && a.upd.due(a.home) {
+		notice = make(chan string, 1)
+		go func() { notice <- a.upd.check(a.home) }()
+	}
+	code := a.dispatch(args)
+	if notice != nil {
+		select {
+		case msg := <-notice:
+			if msg != "" {
+				fmt.Fprintf(a.errOut, "\n%s\n", msg)
+			}
+		case <-time.After(checkWait):
+		}
+	}
+	return code
+}
+
+func (a *app) dispatch(args []string) int {
 	if len(args) == 0 {
 		a.help()
 		return 0
@@ -92,6 +117,8 @@ func (a *app) run(args []string) int {
 		return a.send(args[1:])
 	case "contacts":
 		return a.contacts(args[1:])
+	case "update":
+		return a.update(args[1:])
 	default:
 		fmt.Fprintf(a.errOut, "Unknown command: %s\n\n", args[0])
 		a.helpTo(a.errOut)
@@ -418,6 +445,8 @@ COMMANDS:
     keygen [-f|--force]
               Generate your key pair (done for you on first receive).
               --force replaces it.
+    update    Update to the latest release: downloaded builds are replaced,
+              after checking them; other installs are told the command.
     version   Print the version.
     help      Show this help.
 
@@ -432,5 +461,8 @@ EXAMPLES:
 
 Compare the key fingerprint both of you see over a second channel (a call,
 in person) before you trust the message. Keys live in ~/.cred-share.
+
+Once a week, a command run in a terminal also checks for a newer release.
+Set CRED_SHARE_NO_UPDATE_CHECK=1 to turn that off.
 `)
 }
