@@ -233,11 +233,11 @@ passing public keys around in the chat.
 
 Everything is kept on your computer, in `~/.cred-share`, readable only by you:
 
-| File | What it holds |
+| File in `~/.cred-share` | What it holds |
 | --- | --- |
-| `~/.cred-share/identity` | your key pair: the private key, and the public key you share. Made on your first `cred-share receive`. |
-| `~/.cred-share/contacts` | the public keys you've saved, by name |
-| `~/.cred-share/once/` | one-time keys (`receive --once`), deleted once used, or after 7 days |
+| `identity` | your key pair: the private key, and the public key you share. Made on your first `cred-share receive`. |
+| `contacts` | the public keys you've saved, by name |
+| `once/` | one-time keys (`receive --once`), deleted once used, or after 7 days |
 
 The receiver shares their public key once. The sender saves it under a name
 and sends by that name from then on:
@@ -288,7 +288,7 @@ default_store = "local"
 [stores]
 gh = "https://github.com/{user}.keys"
 gl = "https://gitlab.com/{user}.keys"
-work = "https://git.example.com/{user}.keys"   # GitHub Enterprise or GitLab: send work:thakku
+work = "https://git.example.com/{user}.keys"   # your own: send work:thakku
 
 [aliases]
 lead = "gh:thakku-dev"                         # send lead
