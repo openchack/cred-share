@@ -31,6 +31,7 @@ and Makku saves it. The next day only the encrypted message crosses the chat.
   A saved name never switches to a different key.
 - **GitHub and GitLab keys:** `cred-share send gh:thakku` encrypts to the SSH keys
   Thakku already publishes on GitHub, so they don't have to send a key first.
+  See [contact stores](#contact-stores).
 
 cred-share is by [openchack](https://openchack.com/), a sack of open-source
 tools. Its page: [openchack.com/projects/cred-share](https://openchack.com/projects/cred-share/).
@@ -164,6 +165,7 @@ cred-share receive --once   # a new key for this one message; your everyday key 
 At a terminal it waits for the message. Otherwise, the key is kept until
 `cred-share receive MESSAGE` opens a message to it, for up to 7 days.
 
+<a id="a-post-quantum-key"></a>
 **A post-quantum key**
 
 A chat log keeps both your public key and the encrypted message, often for
@@ -180,78 +182,6 @@ The public key is 1,959 characters (`age1pq1…`) instead of 62, which is fine
 for chat and email. If the chat wraps it across lines, cred-share joins it
 back up. The message format is the same, and anyone on cred-share 2.3 or
 later can send to either kind of key.
-
-**Sending to the same person again**
-
-Save the receiver's key the first time, and they won't need to send it again:
-
-```sh
-cred-share send age1… --save thakku      # send, and save the key as thakku
-cred-share send thakku                   # next time: send by name
-cred-share contacts add makku age1…      # or save a key without sending
-cred-share contacts add makku gh:makku   # or someone's GitHub keys
-cred-share contacts                      # saved names, with fingerprints
-cred-share contacts rm thakku            # forget one
-```
-
-Saved contacts live in `~/.cred-share/contacts`, readable only by you. A
-saved name never switches to a different key: if someone's key really
-changed, replace it with `cred-share contacts add NAME KEY --force`.
-
-**Send to someone's GitHub or GitLab keys**
-
-GitHub and GitLab publish each user's SSH public keys. cred-share can
-encrypt to those, so the receiver doesn't have to send you a key first:
-
-```sh
-cred-share send gh:thakku                    # https://github.com/thakku.keys
-cred-share send gl:thakku                    # https://gitlab.com/thakku.keys
-cred-share send gl:thakku@git.example.com    # a self-hosted GitLab
-cred-share send gh:thakku --save thakku      # and save the keys as thakku
-```
-
-The message is encrypted to each of their `ssh-ed25519` and `ssh-rsa` keys.
-Hardware (`sk-`) and ECDSA keys can't be used; if they have no other key,
-ask them for a cred-share public key instead. To open it, the receiver runs
-`cred-share receive` as usual. It tries `~/.ssh/id_ed25519` and
-`~/.ssh/id_rsa` after their cred-share keys, and asks for the key's
-passphrase if it has one.
-
-cred-share remembers the keys it read for each `gh:USER`. If they change
-later, it warns you and asks before encrypting to the new keys (or, when it
-can't ask, stops unless you add `--accept-new-keys`). SSH keys aren't
-post-quantum, and you trust GitHub or GitLab to serve the right keys. For a
-secret that needs more, use a cred-share key.
-
-**Key stores, the default store and aliases**
-
-`gh` and `gl` are key stores: a URL with `{user}` in it. You can point them
-at your own GitHub Enterprise or GitLab, add stores, choose what a bare name
-like `cred-share send thakku` means, and add aliases, in `~/.cred-share/config`:
-
-```sh
-cred-share config        # print the settings in use
-cred-share config init   # write the defaults to ~/.cred-share/config, to edit
-```
-
-```toml
-default_store = "local"
-
-[stores]
-gh = "https://github.com/{user}.keys"
-gl = "https://gitlab.com/{user}.keys"
-work = "https://git.example.com/{user}.keys"
-
-[aliases]
-thakku = "gh:thakku-dev"
-```
-
-The receiver `X` in `cred-share send X` is looked up in this order: `STORE:USER` (such as `gh:thakku`, or
-`local:thakku` for a saved contact), an alias, a saved contact, and last
-`default_store:X`. The default store is `local`, your saved contacts, so a
-typo in a name never encrypts to a stranger's keys. Set
-`default_store = "gh"` to look bare names up on GitHub. `local` is built in
-and can't be changed. Store URLs must be `https`.
 
 **Sending a database login, an API key or similar**
 
@@ -291,6 +221,92 @@ Add it to Claude Code with:
 ```sh
 claude mcp add cred-share -- cred-share mcp
 ```
+
+### Contact stores
+
+A contact store is where cred-share finds a receiver's public key
+(`cred-share config` calls them key stores). By default it uses your local
+filesystem. You can also use your Git hosting (GitHub, GitLab) instead of
+passing public keys around in the chat.
+
+#### Local (default)
+
+Everything is kept on your computer, in `~/.cred-share`, readable only by you:
+
+| File in `~/.cred-share` | What it holds |
+| --- | --- |
+| `identity` | your key pair: the private key, and the public key you share. Made on your first `cred-share receive`. |
+| `contacts` | the public keys you've saved, by name |
+| `once/` | one-time keys (`receive --once`), deleted once used, or after 7 days |
+
+The receiver shares their public key once. The sender saves it under a name
+and sends by that name from then on:
+
+```sh
+cred-share send age1… --save thakku       # save it while sending
+cred-share contacts add thakku age1…      # or save it without sending
+cred-share send thakku                    # from then on
+cred-share contacts                       # list saved contacts, with fingerprints
+cred-share contacts rm thakku             # forget one
+```
+
+A saved name never switches to a different key. If someone's key really
+changed, replace it with `cred-share contacts add thakku NEW-KEY --force`.
+
+#### Git (GitHub, GitLab and self-hosted)
+
+GitHub and GitLab already publish each user's SSH public keys. cred-share can
+encrypt to those, so the receiver doesn't have to send you a key at all.
+
+| Pros | Cons |
+| --- | --- |
+| No public keys to pass around or manage: they're already on GitHub or GitLab | Not post-quantum: SSH keys only ([what that means](#a-post-quantum-key)) |
+
+```sh
+cred-share send gh:thakku                   # https://github.com/thakku.keys
+cred-share send gl:thakku                   # https://gitlab.com/thakku.keys
+cred-share send gl:thakku@git.example.com   # a self-hosted GitLab
+cred-share contacts add thakku gh:thakku    # save them, then: cred-share send thakku
+```
+
+The receiver opens it with their SSH private key (`~/.ssh/id_ed25519` or
+`~/.ssh/id_rsa`), and enters its passphrase if it has one. `ssh-ed25519` and
+`ssh-rsa` keys work; hardware (`sk-`) and ECDSA keys don't.
+
+cred-share remembers the keys it got the first time, in
+`~/.cred-share/known_keys`. If they change later, it warns you and asks
+before sending; `--accept-new-keys` says yes in advance.
+
+#### Your own stores, the default store and aliases
+
+Stores are set in `~/.cred-share/config`. Run `cred-share config init` to
+write the defaults, then edit them:
+
+```toml
+default_store = "local"
+
+[stores]
+gh = "https://github.com/{user}.keys"
+gl = "https://gitlab.com/{user}.keys"
+work = "https://git.example.com/{user}.keys"   # your own: send work:thakku
+
+[aliases]
+lead = "gh:thakku-dev"                         # send lead
+```
+
+A store is any `https` URL with `{user}` in it that returns SSH public keys,
+one per line. `local` is built in and can't be changed. `cred-share config`
+prints the settings in use.
+
+For `cred-share send X`, cred-share looks for X in this order:
+
+1. `STORE:USER`, such as `gh:thakku`, `work:thakku` or `local:thakku`
+2. an alias
+3. a saved contact
+4. the default store, as `default_store:X`
+
+The default store is `local`, so a mistyped name fails instead of encrypting
+to a stranger's GitHub keys.
 
 ### Commands
 
