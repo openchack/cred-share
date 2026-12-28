@@ -31,6 +31,9 @@ type app struct {
 	tty bool
 	// readHidden reads one line from the terminal without echoing it.
 	readHidden func() ([]byte, error)
+	// readTerm, if set, reads one line from the terminal, shown or not,
+	// however long it is (see termLines). Without it, lines are read from in.
+	readTerm func(show bool) (string, error)
 	// outToProgram reports whether out is a pipe or socket, as when an AI
 	// agent runs cred-share and reads its output. A received text secret
 	// is then not printed unless --print asks for it.
@@ -66,6 +69,9 @@ func (a *app) reader() *bufio.Reader {
 // readLine prompts on errOut and reads one line, without its line ending.
 func (a *app) readLine(prompt string) (string, error) {
 	fmt.Fprint(a.errOut, prompt)
+	if a.tty && a.readTerm != nil {
+		return a.readTerm(true)
+	}
 	line, err := a.reader().ReadString('\n')
 	if err != nil && (!errors.Is(err, io.EOF) || line == "") {
 		if !a.tty {
@@ -152,14 +158,19 @@ func (a *app) dispatch(args []string) int {
 	}
 }
 
+const errPQAndClassic = "--pq and --classic ask for different keys: choose one (keys are post-quantum by default)"
+
 func (a *app) keygen(args []string) int {
 	fs := a.flags("keygen")
-	force, pq, showFP := keygenFlags(fs)
+	force, pq, classic, showFP := keygenFlags(fs)
 	if code, ok := a.parseFlags(fs, args); !ok {
 		return code
 	}
+	if *pq && *classic {
+		return a.fail(errPQAndClassic)
+	}
 
-	id, err := keyring.Generate(a.home, *force, *pq)
+	id, err := keyring.Generate(a.home, *force, !*classic)
 	if errors.Is(err, keyring.ErrExists) {
 		return a.fail("a key pair already exists in %s. Use --force to replace it; messages sent to the old key can then no longer be read.", keyring.Dir(a.home))
 	}
@@ -177,15 +188,21 @@ func (a *app) keygen(args []string) int {
 func (a *app) receive(args []string) int {
 	fs := a.flags("receive")
 	f := receiveFlags(fs)
-	output, printIt, once, pq, showFP := f.output, f.printIt, f.once, f.pq, f.showFP
+	output, printIt, once, showFP := f.output, f.printIt, f.once, f.showFP
 	if code, ok := a.parseFlags(fs, args); !ok {
 		return code
 	}
-	if *once {
-		return a.receiveOnce(fs.Args(), *pq, *showFP)
+	if *f.pq && *f.classic {
+		return a.fail(errPQAndClassic)
 	}
-	if *pq {
-		return a.fail("--pq is for a one-time key, with --once. For a post-quantum everyday key, run: cred-share keygen --pq --force")
+	if *once {
+		return a.receiveOnce(fs.Args(), !*f.classic, *showFP)
+	}
+	if *f.classic {
+		return a.fail("--classic is for a one-time key, with --once. For a classic everyday key, run: cred-share keygen --classic --force")
+	}
+	if *f.pq {
+		return a.fail("--pq is for a one-time key, with --once, and keys are post-quantum by default now. To replace a classic everyday key, run: cred-share keygen --force")
 	}
 
 	id, created, err := keyring.LoadOrGenerate(a.home)

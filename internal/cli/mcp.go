@@ -59,7 +59,7 @@ var mcpTools = []mcpTool{
 	{"public_key", "Get the user's cred-share public key and its fingerprint, to give to whoever will send a secret. With one_time, a new key that opens a single message and is then deleted.",
 		object(map[string]any{
 			"one_time":     map[string]any{"type": "boolean", "description": "make a one-time key"},
-			"post_quantum": map[string]any{"type": "boolean", "description": "with one_time, make the key post-quantum (age1pq1..., 1,959 characters)"},
+			"post_quantum": map[string]any{"type": "boolean", "description": "with one_time: the key is post-quantum (age1pq1..., 1,959 characters) unless this is false, which makes a classic key (age1..., 62 characters)"},
 		})},
 	{"receive", "Open a cred-share message (cs1....) and save the secret in it to a file readable only by the user. Returns the path, the kind of secret and its size, never the secret.",
 		object(map[string]any{
@@ -181,16 +181,16 @@ func (a *app) mcpCall(name string, raw json.RawMessage) (string, map[string]any,
 	switch name {
 	case "public_key":
 		var in struct {
-			OneTime     bool `json:"one_time"`
-			PostQuantum bool `json:"post_quantum"`
+			OneTime     bool  `json:"one_time"`
+			PostQuantum *bool `json:"post_quantum"`
 		}
 		if err := dec(&in); err != nil {
 			return "", nil, err
 		}
-		if in.PostQuantum && !in.OneTime {
+		if in.PostQuantum != nil && !in.OneTime {
 			return "", nil, errors.New("post_quantum is for a one-time key; set one_time too")
 		}
-		return a.mcpPublicKey(in.OneTime, in.PostQuantum)
+		return a.mcpPublicKey(in.OneTime, in.PostQuantum == nil || *in.PostQuantum)
 	case "receive":
 		var in struct{ Message, Path string }
 		if err := dec(&in); err != nil {

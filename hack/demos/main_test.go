@@ -13,7 +13,7 @@ import (
 
 func fakeRecording() recording {
 	return recording{
-		key:  "age1" + strings.Repeat("q", 58),
+		key:  "age1pq1" + strings.Repeat("q", 1952), // post-quantum, 1,959 characters
 		msg1: "cs1." + strings.Repeat("A", 400),
 		msg2: "cs1." + strings.Repeat("B", 400),
 	}
@@ -207,7 +207,7 @@ func TestStepsHappenInOrder(t *testing.T) {
 		"chat Thakku: Hey Makku, could you send me the staging DB password?",
 		"chat Makku: Sure, let's cred-share it. Share your cred-share public key.",
 		"Thakku$ cred-share receive",
-		"chat Thakku: " + r.key,
+		"chat Thakku: " + short(r.key, msgShort),
 		"chat Makku: Got it! Encrypting the cred now, so only your private key can open it 🔐",
 		"Makku$ cred-share send --save thakku",
 		"chat Makku: " + short(r.msg1, msgShort),

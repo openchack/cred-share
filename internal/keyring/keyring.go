@@ -219,7 +219,7 @@ func LoadOrGenerate(home string) (id *Identity, created bool, err error) {
 	if !errors.Is(err, fs.ErrNotExist) {
 		return nil, false, err
 	}
-	id, err = Generate(home, false, false)
+	id, err = Generate(home, false, true)
 	return id, err == nil, err
 }
 

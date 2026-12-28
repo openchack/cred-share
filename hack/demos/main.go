@@ -728,6 +728,9 @@ func play(r recording, total, phase2 float64) demo {
 		return p.prompt(t, at, hide, cmd)
 	}
 	msg1, msg2 := short(r.msg1, msgShort), short(r.msg2, msgShort)
+	// A post-quantum public key is 1,959 characters: shown, like the
+	// messages, by its start.
+	key := short(r.key, msgShort)
 
 	// Day one: Thakku asks; Makku suggests cred-share.
 	at := say(sec(0.5), "Thakku", "Hey Makku, could you send me the staging DB password?")
@@ -736,15 +739,15 @@ func play(r recording, total, phase2 float64) demo {
 
 	at = command(thakku, "Thakku", d.termsAt+sec(0.4), phase2, "cred-share receive")
 	thakku.out(t, at+sec(0.3), phase2, muted, lblKey)
-	thakku.out(t, at+sec(0.3), phase2, plain, r.key)
+	thakku.out(t, at+sec(0.3), phase2, plain, key)
 	thakku.row++ // the blank line before the paste prompt
 	waitAt := at + sec(0.3)
-	keyInChat := paste(waitAt+sec(1.2), "Thakku", r.key)
+	keyInChat := paste(waitAt+sec(1.2), "Thakku", key)
 
 	gotKey := say(keyInChat+sec(1.0), "Makku", "Got it! Encrypting the cred now, so only your private key can open it 🔐")
 	at = command(makku, "Makku", gotKey+sec(1.0), phase2, "cred-share send --save thakku")
 	pasteKey := at + sec(0.9)
-	makku.pasted(t, at+sec(0.3), pasteKey, phase2, promptKey, r.key)
+	makku.pasted(t, at+sec(0.3), pasteKey, phase2, promptKey, key)
 	secretAt := pasteKey + sec(0.9)
 	savedAt := secretAt + sec(1.6)
 	makku.out(t, secretAt, phase2, muted, promptSecret)

@@ -23,9 +23,11 @@ and Makku saves it. The next day only the encrypted message crosses the chat.
 - **Text or files, any size:** typed secrets are hidden as you type, and
   `-f` sends a file. Received files are readable only by you and never
   overwrite anything.
-- **Built on [age](https://age-encryption.org):** X25519 and
-  ChaCha20-Poly1305. The secret, its type and the file name are encrypted and
-  authenticated together, so a damaged or altered message is rejected.
+- **Built on [age](https://age-encryption.org), post-quantum by default:**
+  keys are age's hybrid ML-KEM-768 + X25519, and messages ChaCha20-Poly1305.
+  The secret, its type and the file name are encrypted and authenticated
+  together, so a damaged or altered message is rejected. See
+  [a post-quantum key](#a-post-quantum-key).
 - **Saved contacts:** `--save thakku` keeps the receiver's key, so next time
   `cred-share send thakku` is enough and they don't send their key again.
   A saved name never switches to a different key.
@@ -169,19 +171,20 @@ At a terminal it waits for the message. Otherwise, the key is kept until
 **A post-quantum key**
 
 A chat log keeps both your public key and the encrypted message, often for
-years. A large enough quantum computer could one day break today's X25519
-keys and read such a log. If a secret will still matter by then, use a
-post-quantum key (age's hybrid ML-KEM-768 + X25519):
-
-```sh
-cred-share keygen --pq --force     # your everyday key, post-quantum (replaces the current one)
-cred-share receive --once --pq     # or a one-time post-quantum key
-```
+years. A large enough quantum computer could one day break classic X25519
+keys and read such a log. So every new key is post-quantum: age's hybrid
+ML-KEM-768 + X25519, which an attacker would have to break both halves of.
 
 The public key is 1,959 characters (`age1pq1…`) instead of 62, which is fine
 for chat and email. If the chat wraps it across lines, cred-share joins it
 back up. The message format is the same, and anyone on cred-share 2.3 or
 later can send to either kind of key.
+
+```sh
+cred-share keygen --force          # a key made before 2.7 is classic: this replaces it with a post-quantum one
+cred-share keygen --classic        # a short classic key, if you need one
+cred-share receive --once --classic   # or a short classic one-time key
+```
 
 **Sending a database login, an API key or similar**
 
@@ -312,14 +315,14 @@ to a stranger's GitHub keys.
 
 | Command | Options |
 | --- | --- |
-| `receive [MESSAGE]` | `-o`, `--output PATH` where to save a received file or text secret; `--print` print a text secret even into a pipe; `--once` use a one-time key; `--fingerprint` show the key's fingerprint |
+| `receive [MESSAGE]` | `-o`, `--output PATH` where to save a received file or text secret; `--print` print a text secret even into a pipe; `--once` use a one-time key; `--classic` with `--once`, a short classic key; `--fingerprint` show the key's fingerprint |
 | `send [RECEIVER]` | RECEIVER is a public key, a saved name, an alias, or `gh:USER`/`gl:USER` for the SSH keys they publish; `-f`, `--file PATH` send a file; `-t`, `--template NAME` ask for a common secret's fields; `--save NAME` save the key; `--accept-new-keys` use published keys that changed; `--fingerprint` show the key's fingerprint |
 | `templates` | list the templates for `send -t`, with their fields |
 | `run [MESSAGE] -- COMMAND` | `-e`, `--env NAME` pass a text secret in a variable; `--file-env NAME` pass a file as a temporary file's path |
 | `mcp` | run as an MCP server for AI agents: tools `public_key`, `receive`, `send`, which never return a secret |
 | `contacts [list \| add NAME KEY \| rm NAME]` | list saved contacts, save one (KEY is a public key or `gh:USER`/`gl:USER`; `--force` replaces a saved key), or remove one |
 | `config [view \| init]` | print the key stores, default store and aliases in use; `init` writes the defaults to `~/.cred-share/config` |
-| `keygen` | `-f`, `--force` replace your key pair (messages sent to the old key become unreadable); `--pq` post-quantum; `--fingerprint` |
+| `keygen` | `-f`, `--force` replace your key pair (messages sent to the old key become unreadable); `--classic` a short classic key, not post-quantum; `--fingerprint` |
 | `update` | update to the latest release (a package manager's install is told its command) |
 | `completion bash\|zsh\|fish` | print a Tab completion script for your shell |
 | `version`, `help` | |
@@ -386,8 +389,8 @@ the chat: whatever you print goes into your context and the transcript.
 
 ## How it works
 
-cred-share uses [age](https://age-encryption.org) (X25519 key agreement and
-ChaCha20-Poly1305). The secret, its type, and any file name are all encrypted
+cred-share uses [age](https://age-encryption.org) (hybrid ML-KEM-768 +
+X25519 key agreement, post-quantum, and ChaCha20-Poly1305). The secret, its type, and any file name are all encrypted
 and authenticated together, so a damaged or altered message is rejected rather
 than decrypted wrong. There is no size limit.
 

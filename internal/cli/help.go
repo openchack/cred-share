@@ -75,9 +75,11 @@ pbpaste | cred-share run --file-env KUBECONFIG -- kubectl get pods`,
 	"keygen": {
 		usage: "cred-share keygen [flags]",
 		about: `Generate your key pair (done for you on first receive). --force replaces it:
-messages sent to the old key can then no longer be read. --pq makes it
-post-quantum (age1pq1..., 1,959 characters to share, against 62).`,
-		examples: "cred-share keygen\ncred-share keygen --pq --force",
+messages sent to the old key can then no longer be read. Keys are
+post-quantum (age1pq1..., 1,959 characters to share); --classic makes a
+short classic key (62 characters). A key made before 2.7 is classic:
+keygen --force replaces it with a post-quantum one.`,
+		examples: "cred-share keygen\ncred-share keygen --force    # replace a classic key with a post-quantum one",
 	},
 	"mcp": {
 		usage: "cred-share mcp",

@@ -26,13 +26,24 @@ func Main(args []string, stdin *os.File, stdout, stderr io.Writer) int {
 		return 1
 	}
 	fd := int(stdin.Fd()) // #nosec G115 -- a file descriptor fits in an int
+	tty := term.IsTerminal(fd)
+	var readTerm func(show bool) (string, error)
+	if tty {
+		readTerm = termReader(stdin)
+	}
 	a := &app{
-		home:   home,
-		in:     stdin,
-		out:    stdout,
-		errOut: stderr,
-		tty:    term.IsTerminal(fd),
+		home:     home,
+		in:       stdin,
+		out:      stdout,
+		errOut:   stderr,
+		tty:      tty,
+		readTerm: readTerm,
 		readHidden: func() ([]byte, error) {
+			if readTerm != nil {
+				s, err := readTerm(false)
+				fmt.Fprintln(stderr)
+				return []byte(s), err
+			}
 			b, err := term.ReadPassword(fd)
 			fmt.Fprintln(stderr)
 			return b, err
